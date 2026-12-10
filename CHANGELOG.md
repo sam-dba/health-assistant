@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Russian (ru) interface language.** The UI now ships a complete Russian
+  dictionary (3,399 keys, CLDR-complete `one`/`few`/`many`/`other` plurals),
+  registered across the locale registry, the settings `localization.language`
+  enum, the date-fns locale map and the family translation gate (which gained
+  Russian plural support in its CLDR tables).
+
 ### Changed
 
 - **English is the default interface language when no saved preference exists.** Browser language is no longer used; a saved user preference, then the tenant/system default, then English wins. The sign-in selector is a preview until the account preference loads.
