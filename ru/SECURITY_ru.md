@@ -192,7 +192,7 @@ Break-glass — это **первоклассная строка повышен�
 ОС (`health-assistant/tenant-sso`), затем запасная переменная окружения
 `HA_SSO_CLIENT_SECRET_<SLOT>`. Поток — authorization-code + PKCE (S256)
 с серверными `state`/`nonce` (одноразовые, с ограничением по TTL); ID-токен
-проверяется по JWKS провайдера (RS256), при этом强制执行 `iss`/`aud`/`exp`/`nonce`.
+проверяется по JWKS провайдера (RS256), при этом принудительно проверяются `iss`/`aud`/`exp`/`nonce`.
 Правила:
 
 - **`email_verified` is required** — неверифицированный адрес провайдера никогда не выполняет вход или привязку (типизированный отказ `sso_email_unverified`).
