@@ -152,9 +152,6 @@ def classify() -> tuple[dict[str, str], Counter]:
 
 
 def main(argv: list[str]) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
     result, counts = classify()
     dead = sorted(key for key, kind in result.items() if kind == "dead")
     total = sum(counts.values())

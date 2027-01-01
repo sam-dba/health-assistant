@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Russian (ru) interface language.** The UI now ships a complete Russian
-  dictionary (CLDR-complete `one`/`few`/`many`/`other` plurals, merged with the 0.18.x catalogue),
+  dictionary (CLDR-complete `one`/`few`/`many`/`other` plurals synced with the current catalogue),
   registered across the locale registry, the settings `localization.language`
   enum, the date-fns locale map and the family translation gate (which gained
   Russian plural support in its CLDR tables).

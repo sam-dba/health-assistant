@@ -1024,16 +1024,16 @@
     "no_errors": "没有错误",
     "errors_count": "{{count}} 个错误",
     "toast_preference_failed": "更新偏好设置失败",
-    "bridge_connect_desc": "使用 Health Assistant Android 应用扫描此二维码，或将连接代码复制到应用中。",
-    "currently_linked_label": "当前关联：",
-    "patient_picker_footer_hint": "选择患者后，会将该患者关联到此集成的同步目标。",
     "col_recorded_time": "记录时间",
     "col_synced_time": "同步时间",
     "col_metric": "指标",
     "col_value": "数值",
     "unknown": "未知",
     "debug_on": "调试开启",
-    "debug_off": "调试关闭"
+    "debug_off": "调试关闭",
+    "bridge_connect_desc": "使用 Health Assistant Android 应用扫描此二维码，或将连接代码复制到应用中。",
+    "currently_linked_label": "当前关联：",
+    "patient_picker_footer_hint": "选择患者后，会将该患者关联到此集成的同步目标。"
   },
   "sponsor": {
     "title": "助力 Health Assistant 持续发展"
@@ -1655,9 +1655,6 @@
     "no_information": "暂无可用信息。",
     "telemetry_iot_hint": "来自物联网设备的高频遥测数据",
     "fhir_standard_hint": "标准临床 FHIR 数据",
-    "not_found_title": "未找到生物标志物",
-    "not_found_desc": "您查找的指标不存在于我们的临床目录中。",
-    "back_to_metrics": "返回生物标志物列表",
     "tab_cgm": "CGM 分析",
     "tab_cgm_desc": "基于已存储血糖读数的动态血糖摘要：目标范围内时间、GMI 估计值、负担和 24 小时 AGP 图表。仅供参考 — 不构成诊断或治疗建议。",
     "cgm": {
@@ -1744,7 +1741,10 @@
     "add_clinical_description_hint": "在模板目录中添加临床意义和解读说明。",
     "high": "偏高",
     "low": "偏低",
-    "delete_failed": "无法删除生物标志物结果。"
+    "delete_failed": "无法删除生物标志物结果。",
+    "not_found_title": "未找到生物标志物",
+    "not_found_desc": "您查找的指标不存在于我们的临床目录中。",
+    "back_to_metrics": "返回生物标志物列表"
   },
   "biomarker_catalog": {
     "allowed_state_remove": "移除",
@@ -2137,9 +2137,9 @@
     "insurance": "保险公司",
     "other": "其他机构",
     "email": "电子邮箱",
-    "no_visits_desc": "该机构尚未记录任何临床检查。",
     "name_placeholder": "例如：市中心医院",
-    "view_details": "查看详情"
+    "view_details": "查看详情",
+    "no_visits_desc": "该机构尚未记录任何临床检查。"
   },
   "admin": {
     "user_management": "人员与访问权限",
@@ -2364,7 +2364,6 @@
     "tenant_no_audit": "没有审计记录",
     "tenant_filter_action_placeholder": "按操作筛选（例如 tenant.update）",
     "oauth_secret_once": "client_secret 仅在创建后显示一次。请妥善保存，以便调用 POST /api/v1/oauth/token。",
-    "oauth_bound_patient_label": "绑定患者 ID",
     "catalog_import": "目录导入",
     "add_user": "添加用户",
     "create_user_subtitle": "使用临时密码创建账户。",
@@ -2402,6 +2401,7 @@
     "oauth_display_placeholder": "例如：医院实验室同步",
     "oauth_scopes_label": "SMART 作用域",
     "oauth_scopes_hint": "以空格分隔。语法：context/Resource.permission — 例如 system/Observation.read、system/*.write、patient/Condition.read",
+    "oauth_bound_patient_label": "绑定患者 ID",
     "oauth_bound_patient_hint": "patient/ 作用域必填——该客户端仅限此患者。",
     "oauth_bound_patient_placeholder": "患者 UUID",
     "oauth_active": "启用",
@@ -2527,6 +2527,12 @@
     "title": "导出与导入"
   },
   "settings": {
+    "nav_empty": "您的角色没有可用的设置分区。",
+    "scope_banner": {
+      "user": "我的设置 — 您的个人偏好",
+      "tenant": "租户设置 — 此租户所有成员的默认值",
+      "system": "系统设置 — 实例级配置"
+    },
     "nav_profile": "个人资料",
     "nav_security": "安全",
     "nav_ai": "AI 配置",
@@ -2838,6 +2844,7 @@
     "sessions_title": "活跃会话",
     "sessions_desc": "当前已登录您账户的设备。撤销会话后，该设备将退出登录。",
     "sessions_empty": "没有其他活跃会话。",
+    "sessions_load_error": "无法加载活跃会话，请重试。",
     "sessions_unknown_device": "未知设备",
     "sessions_current": "此设备",
     "sessions_signed_in": "已登录",
@@ -2971,13 +2978,6 @@
     "cost_delete_failed": "无法删除自定义价格。",
     "cost_intro": "费用按调用发生时生效的价格记录。价格未知的调用不会计价，也不会显示为 0 美元。",
     "cost_select_tenant": "请选择租户上下文以查看 AI 费用数据。",
-    "nav_empty": "您的角色没有可用的设置分区。",
-    "scope_banner": {
-      "user": "我的设置 — 您的个人偏好",
-      "tenant": "租户设置 — 此租户所有成员的默认值",
-      "system": "系统设置 — 实例级配置"
-    },
-    "sessions_load_error": "无法加载活跃会话，请重试。",
     "nav_aria": "设置分区",
     "nav_data_cost": "数据与费用",
     "nav_section_general": "常规",
@@ -3549,6 +3549,7 @@
       "group_label": "您的账户"
     },
     "next": "下一步",
+    "save_and_continue": "保存并继续",
     "previous": "上一步",
     "finish": "完成",
     "open_wizard": "打开设置向导",
@@ -3639,7 +3640,6 @@
     "exit_wizard": "退出向导",
     "open_full_wizard": "打开完整向导",
     "derived_hint": "此步骤会自动勾选。",
-    "save_and_continue": "保存并继续",
     "progress_complete": "已完成 {{percent}}%",
     "step_progress": "第 {{current}} 步，共 {{total}} 步 · {{step}}",
     "required_steps": "必填步骤",
@@ -3718,6 +3718,430 @@
     "contacts_full_placeholder": "123 主街，雅典，10000，GR",
     "contacts_phone_placeholder": "+30 ...",
     "contacts_relationship_placeholder": "例如：配偶"
+  },
+  "integrationCatalog": {
+    "status": {
+      "available": "可用",
+      "installing": "正在安装…",
+      "installed": "已安装",
+      "paused": "已暂停",
+      "updateAvailable": "目录中有较新版本——需要升级核心。",
+      "updateAvailableShort": "需要升级核心",
+      "incompatible": "与此服务器版本不兼容",
+      "revoked": "已撤销",
+      "failed": "失败",
+      "planned": "计划中",
+      "pending": "待设置",
+      "expired": "已过期——需要重新连接"
+    },
+    "catalog": {
+      "untitled": "集成",
+      "title": "官方集成",
+      "subtitle": "从已签名目录安装官方集成。",
+      "loading": "正在加载官方集成…",
+      "error": "无法加载官方集成目录。",
+      "unavailable": "官方集成目录目前不可用。",
+      "unavailableHint": "您仍可管理此服务器上已安装的集成。",
+      "retry": "重试",
+      "empty": "目录中暂无集成。",
+      "searchLabel": "搜索官方集成",
+      "searchPlaceholder": "搜索集成",
+      "noMatches": "没有匹配的集成。",
+      "updateNoticeHint": "内置集成随核心升级而更新，不支持就地更新。",
+      "mismatchNotice": "目录详情与内置集成不匹配，已使用内置版本。",
+      "fallbackNotice": "正在显示此服务器上已安装的集成。",
+      "yourTitle": "您的集成",
+      "install": "安装",
+      "manage": "管理",
+      "fallbackBrowseHint": "浏览此服务器上已安装的集成。"
+    },
+    "flow": {
+      "configLoadError": "无法加载配置流程。请确认系统管理员已启用此集成。",
+      "title": "{{name}} 设置",
+      "stepsLabel": "设置步骤",
+      "steps": {
+        "details": "详情",
+        "permissions": "权限",
+        "configure": "配置",
+        "done": "完成"
+      },
+      "close": "关闭",
+      "cancel": "取消",
+      "back": "返回",
+      "documentation": "文档",
+      "capabilitiesTitle": "此集成可访问的内容",
+      "dataClassesTitle": "处理的健康数据",
+      "noCapabilities": "此集成未声明额外访问权限。",
+      "noDataClasses": "未声明健康记录类型。",
+      "detailsContinue": "继续设置权限",
+      "permissionsTitle": "权限",
+      "permissionsLoading": "正在加载权限…",
+      "permissionsError": "无法加载权限。",
+      "permissionsIntro": "权限来自内置集成定义，绝不来自目录显示文本。",
+      "versionLine": "版本 {{version}}",
+      "digestLine": "内容摘要 {{digest}}",
+      "permissionSwitch": "允许：{{name}}",
+      "permissionGranted": "已允许",
+      "permissionDenied": "已拒绝",
+      "permissionKept": "沿用之前的授权",
+      "permissionPreviouslyDenied": "之前已拒绝",
+      "permissionRequired": "必需",
+      "permissionsSave": "保存权限并继续",
+      "permissionsSaving": "正在保存权限…",
+      "permissionsSaved": "权限已保存。",
+      "permissionsSaveError": "无法保存权限。",
+      "permissionsDeniedWarning": "部分权限已被拒绝。授予所有必需权限后才能启用此集成。",
+      "missingEcho": "缺少权限确认信息。请重新加载权限。",
+      "missingHighlight": "仍需要以下权限：{{capabilities}}",
+      "configureTitle": "配置 {{name}}",
+      "configuredToast": "集成配置成功！",
+      "configSaveError": "无法保存配置",
+      "doneTitle": "{{name}} 已配置",
+      "doneHint": "您可以在集成列表中暂停、重新配置或移除它。",
+      "doneClose": "完成",
+      "changelogTitle": "变更内容",
+      "alreadyInstalledHint": "此集成已安装。请在“您的集成”中管理现有实例。",
+      "repairDoneTitle": "{{name}} 已启用",
+      "repairDoneHint": "现有实例已恢复。您可以在“您的集成”中暂停或移除它。",
+      "repairError": "无法启用集成。"
+    },
+    "list": {
+      "resumed": "集成已恢复。",
+      "pausedStatus": "集成已暂停。",
+      "toggleError": "无法更新集成。",
+      "reviewPermissions": "检查权限",
+      "pausedTitle": "此集成已暂停",
+      "pausedHint": "暂停的集成会停止同步，已有记录保持不变。",
+      "resuming": "正在恢复…",
+      "resumeAction": "恢复集成",
+      "chooseInstance": "此集成有多个实例。请在“您的集成”中选择要管理的实例。",
+      "noInstance": "未找到此集成的已安装实例。",
+      "backToIntegrations": "前往集成"
+    },
+    "reasons": {
+      "revoked": "此集成已被撤销，无法再启用。",
+      "incompatible": "此集成与此服务器版本不兼容。",
+      "catalog_stale": "目录信息已过期。",
+      "catalog_entry_mismatch": "目录条目与内置集成不匹配。",
+      "consent_required": "启用此集成前请授予所有必需权限。",
+      "security_revoked": "此集成因安全原因被撤销。",
+      "integration_revoked": "此集成已被撤销。",
+      "integration_planned": "此集成已列入计划，尚未可用。",
+      "integration_not_bundled": "此服务器未内置此集成。",
+      "catalog_unavailable": "官方集成目录不可用。",
+      "invalid": "请求无效。",
+      "unsupported": "此服务器不支持此集成。",
+      "unavailable": "此集成不可用"
+    },
+    "capabilities": {
+      "unknownLabel": "额外访问权限",
+      "unknownDescription": "此集成请求了本页面未说明的访问类型。"
+    },
+    "dataClasses": {
+      "unknownLabel": "健康数据"
+    },
+    "capabilityCopy": {
+      "net": {
+        "label": "互联网访问",
+        "description": "连接到互联网上的外部服务器。"
+      },
+      "fsRead": {
+        "label": "读取已存储的文件",
+        "description": "读取您在 Health Assistant 中存储的文件。"
+      },
+      "fsWriteQuarantine": {
+        "label": "保存隔离文件",
+        "description": "将文件保存到隔离区以便审核。"
+      },
+      "fsWriteMutate": {
+        "label": "修改已存储的文件",
+        "description": "在您的 Health Assistant 存储中创建或修改文件。"
+      },
+      "secrets": {
+        "label": "存储凭据",
+        "description": "为此集成加密存储 API 密钥或令牌。"
+      },
+      "chatTools": {
+        "label": "聊天工具",
+        "description": "添加助手可在聊天中使用的工具。"
+      },
+      "decision": {
+        "label": "决策建议",
+        "description": "提出需要您确认的决策建议。"
+      },
+      "llm": {
+        "label": "AI 模型调用",
+        "description": "将内容发送至 AI 模型以提取或汇总信息。"
+      },
+      "run": {
+        "label": "运行代码",
+        "description": "在扩展运行时中运行扩展代码。"
+      },
+      "report": {
+        "label": "报告",
+        "description": "根据您的数据生成结构化报告。"
+      },
+      "propose": {
+        "label": "变更建议",
+        "description": "提出需要您审核的记录变更建议。"
+      },
+      "notify": {
+        "label": "通知",
+        "description": "向您发送通知。"
+      },
+      "push": {
+        "label": "发送数据",
+        "description": "将数据推送到外部服务。"
+      },
+      "state": {
+        "label": "集成状态",
+        "description": "在同步之间保留自身状态。"
+      },
+      "uiPanel": {
+        "label": "面板界面",
+        "description": "在界面中显示自己的面板。"
+      },
+      "uiPage": {
+        "label": "页面界面",
+        "description": "在界面中添加自己的页面。"
+      },
+      "uiWindow": {
+        "label": "窗口界面",
+        "description": "在界面中打开自己的窗口。"
+      },
+      "uiChatCard": {
+        "label": "聊天卡片",
+        "description": "在聊天中显示卡片。"
+      },
+      "uiSettings": {
+        "label": "设置界面",
+        "description": "为此集成添加设置控件。"
+      },
+      "uiCustomCode": {
+        "label": "自定义界面代码",
+        "description": "自带自定义界面代码。"
+      },
+      "inboundWebhook": {
+        "label": "接收 Webhook",
+        "description": "接收来自外部服务的已签名 Webhook 调用。"
+      },
+      "inboundApi": {
+        "label": "外部 API 访问",
+        "description": "提供外部客户端可用密钥调用的 API。"
+      },
+      "sync": {
+        "label": "定时同步",
+        "description": "按计划拉取数据。"
+      }
+    },
+    "dataClassCopy": {
+      "observation": "测量值与读数",
+      "clinicalEvent": "临床事件",
+      "document": "文档",
+      "examination": "检查与化验报告",
+      "hitlProposal": "待审核建议",
+      "labReport": "化验报告",
+      "medication": "药物",
+      "allergy": "过敏",
+      "immunization": "疫苗接种",
+      "catalogProposal": "目录变更建议"
+    },
+    "uninstall": {
+      "title": "移除 {{name}}？",
+      "description": "移除此集成会停止同步并删除连接。已存储的记录会保留在患者记录中。",
+      "deletedTitle": "已删除",
+      "retainedTitle": "保留",
+      "confirm": "移除集成",
+      "cancel": "取消",
+      "removing": "正在移除…",
+      "doneTitle": "集成已移除",
+      "doneHint": "连接已移除。保留的数据仍在记录中。",
+      "close": "关闭",
+      "error": "无法移除集成。",
+      "removedStatus": "集成已移除。",
+      "unknownDeleted": "其他集成数据将被删除",
+      "unknownRetained": "其他数据将被保留",
+      "deleted": {
+        "integrationInstance": "集成实例及其配置",
+        "integrationCredentials": "已存储的凭据和令牌",
+        "integrationSyncState": "同步状态和重试计数",
+        "integrationSyncHistory": "同步历史日志",
+        "integrationDebugLogs": "调试日志",
+        "integrationPrincipal": "集成访问主体"
+      },
+      "retained": {
+        "storedRecords": "已存储的观察值和临床记录保留在记录中",
+        "consentDecisions": "同意决定保留作为审计记录",
+        "auditEvents": "审计事件予以保留",
+        "revokedShareLinks": "共享链接已撤销但予以保留",
+        "deactivatedPushTargets": "移动推送目标已停用但予以保留"
+      }
+    },
+    "diagnostics": {
+      "title": "诊断",
+      "subtitle": "来自现有同步日志和同步状态。",
+      "loading": "正在加载诊断…",
+      "error": "无法加载诊断。",
+      "retry": "重试",
+      "refresh": "刷新",
+      "syncNow": "立即同步",
+      "empty": "暂无诊断记录。",
+      "status": "状态",
+      "requestCount": "已记录的同步运行次数",
+      "lastAttempt": "上次尝试",
+      "errorClass": "错误类别",
+      "lastRun": "上次运行",
+      "runStatus": "运行状态",
+      "runStarted": "开始时间",
+      "runCompleted": "完成时间",
+      "recordsSynced": "已同步记录数",
+      "neverRun": "暂无同步运行记录。",
+      "backoffTitle": "退避",
+      "backoffState": "重试状态",
+      "backoffActive": "已安排重试",
+      "backoffInactive": "未安排重试",
+      "nextRetryAt": "下次重试",
+      "consecutiveFailures": "连续失败次数",
+      "rateLimitTitle": "速率限制",
+      "rateLimitState": "限制状态",
+      "rateLimitLimited": "已限流",
+      "rateLimitClear": "未限流",
+      "retryAfterSeconds": "重试等待（秒）",
+      "circuitTitle": "熔断器",
+      "circuitState": "状态",
+      "circuitClosed": "已闭合",
+      "circuitOpen": "已断开",
+      "circuitHalfOpen": "半开",
+      "circuitCooldown": "断开冷却时间（秒）",
+      "circuitOpenUntil": "断开至",
+      "circuitRetryAfter": "重试等待（秒）",
+      "circuitProbeInterval": "手动探测间隔（秒）",
+      "circuitLastError": "上次错误类别",
+      "circuitLastSuccessAt": "上次成功时间",
+      "streamsTitle": "数据流",
+      "streamsEmpty": "暂无数据流状态记录。",
+      "streamUnknown": "数据流",
+      "streamLastSuccess": "上次成功",
+      "streamLastError": "上次错误",
+      "streamFailures": "失败次数",
+      "streamNextRetry": "下次重试",
+      "errorClassUnknown": "未知错误",
+      "errorClassLabels": {
+        "notReady": "未就绪",
+        "needsSecret": "需要凭据",
+        "invalid": "请求无效",
+        "unsupported": "不支持",
+        "io": "存储错误",
+        "notFound": "未找到",
+        "pathDenied": "路径被拒绝",
+        "netDenied": "网络被阻止",
+        "auth": "身份验证失败",
+        "rateLimited": "已限流",
+        "unreachable": "服务不可达",
+        "protocol": "协议错误",
+        "provider": "提供商错误",
+        "budget": "配额已用尽",
+        "canceled": "已取消",
+        "mappingGap": "映射缺失",
+        "credential": "凭据问题"
+      },
+      "notReported": "未报告",
+      "instanceStatus": {
+        "active": "活跃",
+        "paused": "已暂停",
+        "error": "错误",
+        "pending": "待设置",
+        "expired": "已过期",
+        "disabled": "已停用",
+        "unknown": "未知状态"
+      },
+      "runStatusLabels": {
+        "success": "成功",
+        "failed": "失败",
+        "error": "错误",
+        "partial": "部分完成",
+        "running": "运行中",
+        "pending": "等待中",
+        "skipped": "已跳过",
+        "unknown": "未知状态"
+      },
+      "circuitUnknown": "未知状态"
+    },
+    "devices": {
+      "title": "设备",
+      "subtitle": "了解设备在各平台上如何连接到 Health Assistant。",
+      "searchLabel": "搜索设备",
+      "searchPlaceholder": "按名称、品牌或型号搜索",
+      "categoryFilter": "设备类别",
+      "allCategories": "所有类别",
+      "loading": "正在加载设备…",
+      "empty": "目录中暂无设备。",
+      "noMatches": "没有匹配的设备。",
+      "available": "可用",
+      "planned": "计划中",
+      "resultCount": "显示 {{shown}} / {{total}} 个设备",
+      "viewDetails": "查看 {{name}} 的详情",
+      "close": "关闭",
+      "routesTitle": "连接方式",
+      "routesEmpty": "此设备未列出连接方式。",
+      "platform": {
+        "android": "Android",
+        "ios": "iOS 平台",
+        "unknown": "平台"
+      },
+      "platformIosOnly": "iOS 应用尚未可用。iOS 连接方式仅供参考。",
+      "routeKind": {
+        "health_connect": "Health Connect（中继）",
+        "cloud": "供应商云连接器",
+        "gadgetbridge": "Gadgetbridge 应用",
+        "apple_export": "Apple 健康导出",
+        "healthkit": "HealthKit 健康数据",
+        "unknown": "连接方式"
+      },
+      "routeStatus": {
+        "supported": "现已支持",
+        "via_relay": "通过 Health Connect 中继工作",
+        "planned": "计划中",
+        "no_public_api": "无公开患者 API",
+        "unknown": "状态不可用"
+      },
+      "setup": {
+        "health_connect": "安装供应商配套应用，配对该设备，然后允许该应用写入 Health Connect。Health Assistant 会从 Health Connect 读取这些记录类型。",
+        "cloud": "从本服务器连接供应商云账户。连接器会拉取您的数据并密封保存凭据。",
+        "gadgetbridge": "Gadgetbridge 导出已列入计划。在提供之前，需要验证此型号的支持情况及导出路径。",
+        "apple_export": "Apple 健康导出导入已列入计划。在此之前，请从 Apple 健康导出归档并通过记录导入。",
+        "healthkit": "HealthKit 支持将随未来的 iOS 应用提供。本版本不包含 iOS 应用。",
+        "unknown": "此连接方式的设置步骤尚未记录。"
+      },
+      "noPublicApiDetail": "此连接方式没有面向患者的公开 API，因此无可连接内容。",
+      "relayHint": "{{app}} 写入 Health Connect；Health Assistant 读取 Health Connect。",
+      "relayHintGeneric": "供应商应用写入 Health Connect；Health Assistant 读取 Health Connect。",
+      "companionApp": "配套应用",
+      "companionAppPackage": "包名：{{packageId}}",
+      "storeLink": "打开应用商店页面",
+      "cloudConnect": "连接 {{name}}",
+      "cloudOpen": "打开 {{name}} 设置",
+      "cloudUnavailable": "{{name}} 已列入计划，本版本不可用。",
+      "cloudMissing": "此设备连接方式暂无可用连接器。",
+      "notesTitle": "备注",
+      "linksTitle": "更多信息",
+      "alsoKnownAs": "又称：{{aliases}}",
+      "linkKind": {
+        "vendorDocs": "供应商文档",
+        "vendorSite": "供应商网站",
+        "vendorStore": "供应商应用商店"
+      },
+      "category": {
+        "wearables": "可穿戴设备",
+        "rings_bands": "戒指与手环",
+        "blood_pressure": "血压",
+        "scales_body": "体重秤与身体成分",
+        "cgm_glucose": "持续血糖监测与血糖",
+        "oximetry_thermometry": "血氧与体温测量",
+        "unknown": "其他类别"
+      },
+      "iosCloudInfo": "{{name}} 云连接器在服务器上运行，可从网页或 Android 连接。iOS 应用尚未可用。"
+    }
   },
   "not_found": {
     "title": "找不到页面",
@@ -4170,10 +4594,6 @@
     "cloud_bind": "绑定日历",
     "cloud_reconnect": "重新连接账户",
     "cloud_none_bound": "尚未绑定云端日历。",
-    "cloud_direction_label": "方向",
-    "cloud_direction_push": "Health → 日历（推送）",
-    "cloud_direction_pull": "日历 → Health（拉取）",
-    "cloud_consent_full_warning": "我理解真实的标题、备注和地点将被发送给此日历服务提供商。",
     "views": {
       "timeline": "时间线",
       "classic": "日历",
@@ -4194,7 +4614,11 @@
     "go_to_record": "前往记录",
     "timeline_events": "时间线活动",
     "no_events_in_range": "该时间段内暂无活动",
-    "no_events_in_range_hint": "请尝试其他日期范围或调整筛选条件。"
+    "no_events_in_range_hint": "请尝试其他日期范围或调整筛选条件。",
+    "cloud_direction_label": "方向",
+    "cloud_direction_push": "Health → 日历（推送）",
+    "cloud_direction_pull": "日历 → Health（拉取）",
+    "cloud_consent_full_warning": "我理解真实的标题、备注和地点将被发送给此日历服务提供商。"
   },
   "task_monitor": {
     "title": "任务监控",
@@ -4304,430 +4728,6 @@
       "body": "您正在浏览简体中文；繁体中文将随后推出",
       "switch_to_english": "切换到英文",
       "dismiss": "关闭"
-    }
-  },
-  "integrationCatalog": {
-    "status": {
-      "available": "可用",
-      "installing": "正在安装…",
-      "installed": "已安装",
-      "paused": "已暂停",
-      "updateAvailable": "目录中有较新版本——需要升级核心。",
-      "updateAvailableShort": "需要升级核心",
-      "incompatible": "与此服务器版本不兼容",
-      "revoked": "已撤销",
-      "failed": "失败",
-      "planned": "计划中",
-      "pending": "待设置",
-      "expired": "已过期——需要重新连接"
-    },
-    "catalog": {
-      "untitled": "集成",
-      "title": "官方集成",
-      "subtitle": "从已签名目录安装官方集成。",
-      "loading": "正在加载官方集成…",
-      "error": "无法加载官方集成目录。",
-      "unavailable": "官方集成目录目前不可用。",
-      "unavailableHint": "您仍可管理此服务器上已安装的集成。",
-      "retry": "重试",
-      "empty": "目录中暂无集成。",
-      "searchLabel": "搜索官方集成",
-      "searchPlaceholder": "搜索集成",
-      "noMatches": "没有匹配的集成。",
-      "updateNoticeHint": "内置集成随核心升级而更新，不支持就地更新。",
-      "mismatchNotice": "目录详情与内置集成不匹配，已使用内置版本。",
-      "fallbackNotice": "正在显示此服务器上已安装的集成。",
-      "yourTitle": "您的集成",
-      "install": "安装",
-      "manage": "管理",
-      "fallbackBrowseHint": "浏览此服务器上已安装的集成。"
-    },
-    "flow": {
-      "configLoadError": "无法加载配置流程。请确认系统管理员已启用此集成。",
-      "title": "{{name}} 设置",
-      "stepsLabel": "设置步骤",
-      "steps": {
-        "details": "详情",
-        "permissions": "权限",
-        "configure": "配置",
-        "done": "完成"
-      },
-      "close": "关闭",
-      "cancel": "取消",
-      "back": "返回",
-      "documentation": "文档",
-      "capabilitiesTitle": "此集成可访问的内容",
-      "dataClassesTitle": "处理的健康数据",
-      "noCapabilities": "此集成未声明额外访问权限。",
-      "noDataClasses": "未声明健康记录类型。",
-      "detailsContinue": "继续设置权限",
-      "permissionsTitle": "权限",
-      "permissionsLoading": "正在加载权限…",
-      "permissionsError": "无法加载权限。",
-      "permissionsIntro": "权限来自内置集成定义，绝不来自目录显示文本。",
-      "versionLine": "版本 {{version}}",
-      "digestLine": "内容摘要 {{digest}}",
-      "permissionSwitch": "允许：{{name}}",
-      "permissionGranted": "已允许",
-      "permissionDenied": "已拒绝",
-      "permissionKept": "沿用之前的授权",
-      "permissionPreviouslyDenied": "之前已拒绝",
-      "permissionRequired": "必需",
-      "permissionsSave": "保存权限并继续",
-      "permissionsSaving": "正在保存权限…",
-      "permissionsSaved": "权限已保存。",
-      "permissionsSaveError": "无法保存权限。",
-      "permissionsDeniedWarning": "部分权限已被拒绝。授予所有必需权限后才能启用此集成。",
-      "missingEcho": "缺少权限确认信息。请重新加载权限。",
-      "missingHighlight": "仍需要以下权限：{{capabilities}}",
-      "configureTitle": "配置 {{name}}",
-      "configuredToast": "集成配置成功！",
-      "configSaveError": "无法保存配置",
-      "doneTitle": "{{name}} 已配置",
-      "doneHint": "您可以在集成列表中暂停、重新配置或移除它。",
-      "doneClose": "完成",
-      "changelogTitle": "变更内容",
-      "alreadyInstalledHint": "此集成已安装。请在“您的集成”中管理现有实例。",
-      "repairDoneTitle": "{{name}} 已启用",
-      "repairDoneHint": "现有实例已恢复。您可以在“您的集成”中暂停或移除它。",
-      "repairError": "无法启用集成。"
-    },
-    "list": {
-      "resumed": "集成已恢复。",
-      "pausedStatus": "集成已暂停。",
-      "toggleError": "无法更新集成。",
-      "reviewPermissions": "检查权限",
-      "pausedTitle": "此集成已暂停",
-      "pausedHint": "暂停的集成会停止同步，已有记录保持不变。",
-      "resuming": "正在恢复…",
-      "resumeAction": "恢复集成",
-      "chooseInstance": "此集成有多个实例。请在“您的集成”中选择要管理的实例。",
-      "noInstance": "未找到此集成的已安装实例。",
-      "backToIntegrations": "前往集成"
-    },
-    "reasons": {
-      "revoked": "此集成已被撤销，无法再启用。",
-      "incompatible": "此集成与此服务器版本不兼容。",
-      "catalog_stale": "目录信息已过期。",
-      "catalog_entry_mismatch": "目录条目与内置集成不匹配。",
-      "consent_required": "启用此集成前请授予所有必需权限。",
-      "security_revoked": "此集成因安全原因被撤销。",
-      "integration_revoked": "此集成已被撤销。",
-      "integration_planned": "此集成已列入计划，尚未可用。",
-      "integration_not_bundled": "此服务器未内置此集成。",
-      "catalog_unavailable": "官方集成目录不可用。",
-      "invalid": "请求无效。",
-      "unsupported": "此服务器不支持此集成。",
-      "unavailable": "此集成不可用"
-    },
-    "capabilities": {
-      "unknownLabel": "额外访问权限",
-      "unknownDescription": "此集成请求了本页面未说明的访问类型。"
-    },
-    "dataClasses": {
-      "unknownLabel": "健康数据"
-    },
-    "capabilityCopy": {
-      "net": {
-        "label": "互联网访问",
-        "description": "连接到互联网上的外部服务器。"
-      },
-      "fsRead": {
-        "label": "读取已存储的文件",
-        "description": "读取您在 Health Assistant 中存储的文件。"
-      },
-      "fsWriteQuarantine": {
-        "label": "保存隔离文件",
-        "description": "将文件保存到隔离区以便审核。"
-      },
-      "fsWriteMutate": {
-        "label": "修改已存储的文件",
-        "description": "在您的 Health Assistant 存储中创建或修改文件。"
-      },
-      "secrets": {
-        "label": "存储凭据",
-        "description": "为此集成加密存储 API 密钥或令牌。"
-      },
-      "chatTools": {
-        "label": "聊天工具",
-        "description": "添加助手可在聊天中使用的工具。"
-      },
-      "decision": {
-        "label": "决策建议",
-        "description": "提出需要您确认的决策建议。"
-      },
-      "llm": {
-        "label": "AI 模型调用",
-        "description": "将内容发送至 AI 模型以提取或汇总信息。"
-      },
-      "run": {
-        "label": "运行代码",
-        "description": "在扩展运行时中运行扩展代码。"
-      },
-      "report": {
-        "label": "报告",
-        "description": "根据您的数据生成结构化报告。"
-      },
-      "propose": {
-        "label": "变更建议",
-        "description": "提出需要您审核的记录变更建议。"
-      },
-      "notify": {
-        "label": "通知",
-        "description": "向您发送通知。"
-      },
-      "push": {
-        "label": "发送数据",
-        "description": "将数据推送到外部服务。"
-      },
-      "state": {
-        "label": "集成状态",
-        "description": "在同步之间保留自身状态。"
-      },
-      "uiPanel": {
-        "label": "面板界面",
-        "description": "在界面中显示自己的面板。"
-      },
-      "uiPage": {
-        "label": "页面界面",
-        "description": "在界面中添加自己的页面。"
-      },
-      "uiWindow": {
-        "label": "窗口界面",
-        "description": "在界面中打开自己的窗口。"
-      },
-      "uiChatCard": {
-        "label": "聊天卡片",
-        "description": "在聊天中显示卡片。"
-      },
-      "uiSettings": {
-        "label": "设置界面",
-        "description": "为此集成添加设置控件。"
-      },
-      "uiCustomCode": {
-        "label": "自定义界面代码",
-        "description": "自带自定义界面代码。"
-      },
-      "inboundWebhook": {
-        "label": "接收 Webhook",
-        "description": "接收来自外部服务的已签名 Webhook 调用。"
-      },
-      "inboundApi": {
-        "label": "外部 API 访问",
-        "description": "提供外部客户端可用密钥调用的 API。"
-      },
-      "sync": {
-        "label": "定时同步",
-        "description": "按计划拉取数据。"
-      }
-    },
-    "dataClassCopy": {
-      "observation": "测量值与读数",
-      "clinicalEvent": "临床事件",
-      "document": "文档",
-      "examination": "检查与化验报告",
-      "hitlProposal": "待审核建议",
-      "labReport": "化验报告",
-      "medication": "药物",
-      "allergy": "过敏",
-      "immunization": "疫苗接种",
-      "catalogProposal": "目录变更建议"
-    },
-    "uninstall": {
-      "title": "移除 {{name}}？",
-      "description": "移除此集成会停止同步并删除连接。已存储的记录会保留在患者记录中。",
-      "deletedTitle": "已删除",
-      "retainedTitle": "保留",
-      "confirm": "移除集成",
-      "cancel": "取消",
-      "removing": "正在移除…",
-      "doneTitle": "集成已移除",
-      "doneHint": "连接已移除。保留的数据仍在记录中。",
-      "close": "关闭",
-      "error": "无法移除集成。",
-      "removedStatus": "集成已移除。",
-      "unknownDeleted": "其他集成数据将被删除",
-      "unknownRetained": "其他数据将被保留",
-      "deleted": {
-        "integrationInstance": "集成实例及其配置",
-        "integrationCredentials": "已存储的凭据和令牌",
-        "integrationSyncState": "同步状态和重试计数",
-        "integrationSyncHistory": "同步历史日志",
-        "integrationDebugLogs": "调试日志",
-        "integrationPrincipal": "集成访问主体"
-      },
-      "retained": {
-        "storedRecords": "已存储的观察值和临床记录保留在记录中",
-        "consentDecisions": "同意决定保留作为审计记录",
-        "auditEvents": "审计事件予以保留",
-        "revokedShareLinks": "共享链接已撤销但予以保留",
-        "deactivatedPushTargets": "移动推送目标已停用但予以保留"
-      }
-    },
-    "diagnostics": {
-      "title": "诊断",
-      "subtitle": "来自现有同步日志和同步状态。",
-      "loading": "正在加载诊断…",
-      "error": "无法加载诊断。",
-      "retry": "重试",
-      "refresh": "刷新",
-      "syncNow": "立即同步",
-      "empty": "暂无诊断记录。",
-      "status": "状态",
-      "requestCount": "已记录的同步运行次数",
-      "lastAttempt": "上次尝试",
-      "errorClass": "错误类别",
-      "lastRun": "上次运行",
-      "runStatus": "运行状态",
-      "runStarted": "开始时间",
-      "runCompleted": "完成时间",
-      "recordsSynced": "已同步记录数",
-      "neverRun": "暂无同步运行记录。",
-      "backoffTitle": "退避",
-      "backoffState": "重试状态",
-      "backoffActive": "已安排重试",
-      "backoffInactive": "未安排重试",
-      "nextRetryAt": "下次重试",
-      "consecutiveFailures": "连续失败次数",
-      "rateLimitTitle": "速率限制",
-      "rateLimitState": "限制状态",
-      "rateLimitLimited": "已限流",
-      "rateLimitClear": "未限流",
-      "retryAfterSeconds": "重试等待（秒）",
-      "circuitTitle": "熔断器",
-      "circuitState": "状态",
-      "circuitClosed": "已闭合",
-      "circuitOpen": "已断开",
-      "circuitHalfOpen": "半开",
-      "circuitCooldown": "断开冷却时间（秒）",
-      "circuitOpenUntil": "断开至",
-      "circuitRetryAfter": "重试等待（秒）",
-      "circuitProbeInterval": "手动探测间隔（秒）",
-      "circuitLastError": "上次错误类别",
-      "circuitLastSuccessAt": "上次成功时间",
-      "streamsTitle": "数据流",
-      "streamsEmpty": "暂无数据流状态记录。",
-      "streamUnknown": "数据流",
-      "streamLastSuccess": "上次成功",
-      "streamLastError": "上次错误",
-      "streamFailures": "失败次数",
-      "streamNextRetry": "下次重试",
-      "errorClassUnknown": "未知错误",
-      "errorClassLabels": {
-        "notReady": "未就绪",
-        "needsSecret": "需要凭据",
-        "invalid": "请求无效",
-        "unsupported": "不支持",
-        "io": "存储错误",
-        "notFound": "未找到",
-        "pathDenied": "路径被拒绝",
-        "netDenied": "网络被阻止",
-        "auth": "身份验证失败",
-        "rateLimited": "已限流",
-        "unreachable": "服务不可达",
-        "protocol": "协议错误",
-        "provider": "提供商错误",
-        "budget": "配额已用尽",
-        "canceled": "已取消",
-        "mappingGap": "映射缺失",
-        "credential": "凭据问题"
-      },
-      "notReported": "未报告",
-      "instanceStatus": {
-        "active": "活跃",
-        "paused": "已暂停",
-        "error": "错误",
-        "pending": "待设置",
-        "expired": "已过期",
-        "disabled": "已停用",
-        "unknown": "未知状态"
-      },
-      "runStatusLabels": {
-        "success": "成功",
-        "failed": "失败",
-        "error": "错误",
-        "partial": "部分完成",
-        "running": "运行中",
-        "pending": "等待中",
-        "skipped": "已跳过",
-        "unknown": "未知状态"
-      },
-      "circuitUnknown": "未知状态"
-    },
-    "devices": {
-      "title": "设备",
-      "subtitle": "了解设备在各平台上如何连接到 Health Assistant。",
-      "searchLabel": "搜索设备",
-      "searchPlaceholder": "按名称、品牌或型号搜索",
-      "categoryFilter": "设备类别",
-      "allCategories": "所有类别",
-      "loading": "正在加载设备…",
-      "empty": "目录中暂无设备。",
-      "noMatches": "没有匹配的设备。",
-      "available": "可用",
-      "planned": "计划中",
-      "resultCount": "显示 {{shown}} / {{total}} 个设备",
-      "viewDetails": "查看 {{name}} 的详情",
-      "close": "关闭",
-      "routesTitle": "连接方式",
-      "routesEmpty": "此设备未列出连接方式。",
-      "platform": {
-        "android": "Android",
-        "ios": "iOS 平台",
-        "unknown": "平台"
-      },
-      "platformIosOnly": "iOS 应用尚未可用。iOS 连接方式仅供参考。",
-      "routeKind": {
-        "health_connect": "Health Connect（中继）",
-        "cloud": "供应商云连接器",
-        "gadgetbridge": "Gadgetbridge 应用",
-        "apple_export": "Apple 健康导出",
-        "healthkit": "HealthKit 健康数据",
-        "unknown": "连接方式"
-      },
-      "routeStatus": {
-        "supported": "现已支持",
-        "via_relay": "通过 Health Connect 中继工作",
-        "planned": "计划中",
-        "no_public_api": "无公开患者 API",
-        "unknown": "状态不可用"
-      },
-      "setup": {
-        "health_connect": "安装供应商配套应用，配对该设备，然后允许该应用写入 Health Connect。Health Assistant 会从 Health Connect 读取这些记录类型。",
-        "cloud": "从本服务器连接供应商云账户。连接器会拉取您的数据并密封保存凭据。",
-        "gadgetbridge": "Gadgetbridge 导出已列入计划。在提供之前，需要验证此型号的支持情况及导出路径。",
-        "apple_export": "Apple 健康导出导入已列入计划。在此之前，请从 Apple 健康导出归档并通过记录导入。",
-        "healthkit": "HealthKit 支持将随未来的 iOS 应用提供。本版本不包含 iOS 应用。",
-        "unknown": "此连接方式的设置步骤尚未记录。"
-      },
-      "noPublicApiDetail": "此连接方式没有面向患者的公开 API，因此无可连接内容。",
-      "relayHint": "{{app}} 写入 Health Connect；Health Assistant 读取 Health Connect。",
-      "relayHintGeneric": "供应商应用写入 Health Connect；Health Assistant 读取 Health Connect。",
-      "companionApp": "配套应用",
-      "companionAppPackage": "包名：{{packageId}}",
-      "storeLink": "打开应用商店页面",
-      "cloudConnect": "连接 {{name}}",
-      "cloudOpen": "打开 {{name}} 设置",
-      "cloudUnavailable": "{{name}} 已列入计划，本版本不可用。",
-      "cloudMissing": "此设备连接方式暂无可用连接器。",
-      "notesTitle": "备注",
-      "linksTitle": "更多信息",
-      "alsoKnownAs": "又称：{{aliases}}",
-      "linkKind": {
-        "vendorDocs": "供应商文档",
-        "vendorSite": "供应商网站",
-        "vendorStore": "供应商应用商店"
-      },
-      "category": {
-        "wearables": "可穿戴设备",
-        "rings_bands": "戒指与手环",
-        "blood_pressure": "血压",
-        "scales_body": "体重秤与身体成分",
-        "cgm_glucose": "持续血糖监测与血糖",
-        "oximetry_thermometry": "血氧与体温测量",
-        "unknown": "其他类别"
-      },
-      "iosCloudInfo": "{{name}} 云连接器在服务器上运行，可从网页或 Android 连接。iOS 应用尚未可用。"
     }
   },
   "persona_editor": {

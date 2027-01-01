@@ -181,7 +181,6 @@ PLURAL_CATEGORIES: dict[str, tuple[str, ...]] = {
     "it": ("one", "many", "other"),
     "pt-BR": ("one", "many", "other"),
     "pl": ("one", "few", "many", "other"),
-    "ru": ("one", "few", "many", "other"),
     "tr": ("one", "other"),
     "zh-Hans": ("other",),
     "ja": ("other",),
@@ -200,7 +199,6 @@ PLURAL_EXAMPLES: dict[str, dict[str, int | float]] = {
     "it": {"one": 1, "many": 1000000, "other": 2},
     "pt-BR": {"one": 1, "many": 1000000, "other": 2},
     "pl": {"one": 1, "few": 2, "many": 5, "other": 1.5},
-    "ru": {"one": 1, "few": 2, "many": 5, "other": 1.5},
     "tr": {"one": 1, "other": 2},
     "zh-Hans": {"other": 1},
     "ja": {"other": 1},
@@ -3332,9 +3330,6 @@ def setup_logging(verbose: bool, quiet: bool) -> None:
 
 
 def main() -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(
         description="Neuronection translation manager (family-unified)",
         epilog=(
