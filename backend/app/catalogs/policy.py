@@ -36,6 +36,22 @@ RoleLike = Union[Role, str]  # noqa: UP007 -- PEP 604 annotation; modernize when
 ScopeLike = Union[CatalogScope, str]  # noqa: UP007 -- PEP 604 annotation; modernize when touched
 
 
+def acting_role(actor) -> RoleLike:
+    """The role a catalog create is scoped by.
+
+    A scoped credential (PAT, integration principal) carries its owner's role
+    *name* but is capped at tenant reach, so a SYSTEM_ADMIN owner's token must
+    create tenant-scoped rows like an ADMIN: a system-scoped row has no tenant,
+    which the credential's tenant-bound row-level-security context refuses.
+    """
+    from app.core.authz.roles import is_unscoped_system_admin
+
+    role = actor.role
+    if _norm(role) == Role.SYSTEM_ADMIN.value and not is_unscoped_system_admin(actor):
+        return Role.ADMIN
+    return role
+
+
 class CatalogPermissionDenied(Exception):
     """Raised when a role/scope combination is not allowed.
 
@@ -94,6 +110,20 @@ class CatalogUniqueViolation(ValueError):
             f"catalog {field} {value!r} already exists" if value else f"catalog {field} conflict"
         )
         super().__init__(self.message)
+
+
+class CatalogPolicyError(ValueError):
+    """A catalog write refused by a catalog domain-policy invariant.
+
+    Carries a stable machine-readable ``code`` (mapped to HTTP 400 by the
+    global handler) alongside the human message; subclasses :class:`ValueError`
+    to stay in the existing catalog value-error family.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        self.message = message
+        super().__init__(message)
 
 
 class CatalogReferenceError(ValueError):

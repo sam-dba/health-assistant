@@ -3,6 +3,7 @@ import { Search, Maximize2, ChevronLeft, ChevronRight, ChevronDown, FileText, Fi
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LoadingState } from '../../components/ui/LoadingState';
+import { ListSurface } from '../../components/shared/ListSurface';
 import { NoPatientState } from '../../components/ui/NoPatientState';
 import { getDocuments, triggerDocumentDownload } from '../../services/documentService';
 import { getExaminations, getExaminationCategories } from '../../services/examinationService';
@@ -25,6 +26,7 @@ import { DocumentCard } from '../../components/documents/DocumentCard';
 import { FacetChip, useFilterState } from '../../components/ui/filters';
 import type { FacetDefinition } from '../../components/ui/filters';
 import { PageContainer } from '../../components/ui/PageContainer';
+import { ScrollRegion } from '@neuronection/assistant-ui';
 
 import { uiLocale } from '../../lib/dateFormats';
 function DocumentList() {
@@ -87,6 +89,7 @@ function DocumentList() {
   const { currentPatient } = usePatientStore();
 
   const { isLargeScreen, handleItemClick, containerRef } = useMasterDetail({
+    breakpoint: 1280,
     detailPath: (id) => `/documents/${id}`,
     onSelect: (id) => {
       const doc = documents.find(d => d.id === id);
@@ -260,62 +263,70 @@ function DocumentList() {
     return <NoPatientState icon={FileText} contextKey="documents" />;
   }
 
-  if (loading) {
-    return <LoadingState variant="section" showText={false} />;
-  }
-
   const ListHeader = (
     <>
-        <h3 className="text-xs font-bold text-gray-400 dark:text-dark-muted uppercase tracking-wider">{t('documents_explorer.history')}</h3>
+        <h3 className="text-xs font-bold text-muted-fg dark:text-dark-muted uppercase tracking-wider">{t('documents_explorer.history')}</h3>
         <div className="flex items-center space-x-2">
            <div className="flex items-center bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-lg p-1">
               <button 
+                type="button"
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gray-100 dark:bg-dark-bg shadow-xs text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}
+                aria-label={t('common.grid_view')}
+                aria-pressed={viewMode === 'grid'}
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gray-100 dark:bg-dark-bg shadow-xs text-blue-600 dark:text-blue-400' : 'text-muted-fg hover:text-gray-600'}`}
               >
-                <Grid className="w-4 h-4" />
+                <Grid className="w-4 h-4" aria-hidden="true" />
               </button>
               <button 
+                type="button"
                 onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-md transition-all ${viewMode === 'list' ? 'bg-gray-100 dark:bg-dark-bg shadow-xs text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}
+                aria-label={t('common.list_view')}
+                aria-pressed={viewMode === 'list'}
+                className={`p-1.5 rounded-md transition-all ${viewMode === 'list' ? 'bg-gray-100 dark:bg-dark-bg shadow-xs text-blue-600 dark:text-blue-400' : 'text-muted-fg hover:text-gray-600'}`}
               >
-                <ListIcon className="w-4 h-4" />
+                <ListIcon className="w-4 h-4" aria-hidden="true" />
               </button>
            </div>
         </div>
     </>
   );
 
-  const List = (
-      <div className={`
-        ${viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 gap-4' : 'flex flex-col space-y-4'} 
-      `}>
-        {filteredDocuments.map((doc) => {
-          const category = getDocCategory(doc);
-          const catObj = dbCategories.find(c => c.name === category);
-          
-          return (
-            <DocumentCard
-              key={doc.id}
-              doc={doc}
-              isSelected={selectedDoc?.id === doc.id}
-              onClick={() => handleItemClick(doc.id, doc)}
-              viewMode={isLargeScreen ? 'list' : viewMode}
-              category={category}
-              categoryDetails={catObj}
-            />
-          );
-        })}
-        
-        {filteredDocuments.length === 0 && (
-          <p className="text-sm text-gray-400 dark:text-dark-muted col-span-full">{t('documents.no_matches')}</p>
-        )}
-      </div>
+  const renderDocumentCard = (doc: any, mode: 'grid' | 'list') => {
+    const category = getDocCategory(doc);
+    const catObj = dbCategories.find(c => c.name === category);
+    return (
+      <DocumentCard
+        key={doc.id}
+        doc={doc}
+        isSelected={selectedDoc?.id === doc.id}
+        onClick={() => handleItemClick(doc.id, doc)}
+        viewMode={mode}
+        category={category}
+        categoryDetails={catObj}
+      />
+    );
+  };
+
+  const List = loading ? (
+    <LoadingState variant="section" showText={false} />
+  ) : viewMode === 'grid' ? (
+    <div className="grid w-full grid-cols-2 gap-4 sm:grid-cols-3 min-w-0">
+      {filteredDocuments.map((doc) => renderDocumentCard(doc, 'grid'))}
+      {filteredDocuments.length === 0 && (
+        <p className="col-span-full text-sm text-muted-fg dark:text-dark-muted">{t('documents.no_matches')}</p>
+      )}
+    </div>
+  ) : filteredDocuments.length === 0 ? (
+    <p className="text-sm text-muted-fg dark:text-dark-muted">{t('documents.no_matches')}</p>
+  ) : (
+    <ListSurface>
+      {filteredDocuments.map((doc) => renderDocumentCard(doc, 'list'))}
+    </ListSurface>
   );
 
   const Preview = selectedDoc ? (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className={`group bg-[#1a1c23] dark:bg-black overflow-hidden relative shadow-lg ${selectedDoc.filename.match(/\.(pdf|txt|md)$/i) ? 'flex flex-col h-[700px]' : 'min-h-[500px] flex items-center justify-center'}`}>
+    <div className="flex min-w-0 flex-col h-full">
+      <div className={`group bg-[#1a1c23] dark:bg-black overflow-hidden relative shadow-lg min-w-0 ${selectedDoc.filename.match(/\.(pdf|txt|md)$/i) ? 'flex flex-col max-h-[70dvh] min-h-[20rem]' : 'min-h-[240px] flex items-center justify-center'}`}>
         {selectedDoc.filename.toLowerCase().endsWith('.dcm') ? (
           <AuthenticatedDicomPreview
             documentId={selectedDoc.id}
@@ -328,25 +339,35 @@ function DocumentList() {
             alt="Scan" 
           />
         ) : selectedDoc.filename.match(/\.pdf$/i) ? (
-          <div className="w-full h-full flex-1">
-            <AuthenticatedPdf 
-              documentId={selectedDoc.id} 
-              className="w-full h-full"
-            />
-          </div>
+          <ScrollRegion
+            label={t('a11y.document_preview')}
+            className="w-full flex-1 min-w-0 overscroll-contain"
+          >
+            <div className="w-full h-full flex-1">
+              <AuthenticatedPdf 
+                documentId={selectedDoc.id} 
+                className="w-full h-full"
+              />
+            </div>
+          </ScrollRegion>
         ) : selectedDoc.filename.match(/\.(txt|md)$/i) ? (
-          <div className="w-full h-full flex-1 p-4">
-            <AuthenticatedText 
-              documentId={selectedDoc.id}
-              filename={selectedDoc.filename}
-              className="w-full h-full"
-            />
-          </div>
+          <ScrollRegion
+            label={t('a11y.document_preview')}
+            className="w-full flex-1 min-w-0 overscroll-contain"
+          >
+            <div className="w-full h-full flex-1 p-4">
+              <AuthenticatedText 
+                documentId={selectedDoc.id}
+                filename={selectedDoc.filename}
+                className="w-full h-full"
+              />
+            </div>
+          </ScrollRegion>
         ) : (
-          <div className="text-gray-400 dark:text-dark-muted text-center">
+          <div className="text-muted-fg dark:text-dark-muted text-center">
             <FileText className="w-16 h-16 mx-auto mb-4 opacity-50" />
             <p>{t('documents_explorer.no_preview')}</p>
-            <button onClick={(e) => handleDownload(e, selectedDoc.id, selectedDoc.filename)} className="text-blue-400 hover:text-blue-300 hover:underline mt-2 inline-block text-sm">{t('documents_explorer.download_file')}</button>
+            <button onClick={(e) => handleDownload(e, selectedDoc.id, selectedDoc.filename)} className="text-blue-600 hover:text-blue-300 hover:underline mt-2 inline-block text-sm">{t('documents_explorer.download_file')}</button>
           </div>
         )}
 
@@ -370,7 +391,7 @@ function DocumentList() {
         )}
         
         <div className="absolute top-4 left-4 bg-black/60 backdrop-blur-xs text-white px-4 py-2 rounded-lg max-w-[60%] pointer-events-none">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+          <p className="text-[10px] font-bold text-gray-200 uppercase tracking-wider">
             {new Date(selectedDoc.created_at).toLocaleDateString(uiLocale())}
           </p>
           <p className="font-bold truncate">{selectedDoc.filename}</p>
@@ -393,13 +414,13 @@ function DocumentList() {
           <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center bg-black/60 backdrop-blur-xs rounded-full p-1 border border-white/10 z-10">
             <button className="p-2 text-white hover:bg-white/20 rounded-full transition-colors"><ChevronLeft className="w-5 h-5" /></button>
             <div className="px-6 text-center">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('documents_explorer.scan')}</p>
+              <p className="text-[10px] font-bold text-gray-200 uppercase tracking-wider">{t('documents_explorer.scan')}</p>
               <p className="font-bold text-white text-sm">01/01</p>
             </div>
             <button className="p-2 text-white hover:bg-white/20 rounded-full transition-colors"><ChevronRight className="w-5 h-5" /></button>
             <div className="w-px h-8 bg-white/20 mx-2"></div>
             <div className="px-4 text-center min-w-[100px]">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('documents_explorer.status')}</p>
+              <p className="text-[10px] font-bold text-gray-200 uppercase tracking-wider">{t('documents_explorer.status')}</p>
               <div className="flex flex-col items-center">
                 <p className="font-bold text-white text-sm uppercase">
                   {selectedDoc.status}
@@ -418,42 +439,42 @@ function DocumentList() {
         )}
       </div>
 
-      <div className="p-6 lg:p-8 overflow-y-auto custom-scrollbar flex-1 min-h-0">
-        <div className="flex flex-col sm:flex-row flex-wrap gap-4">
+      <div className="p-4 sm:p-6 lg:p-8 min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row flex-wrap gap-4 min-w-0">
           {selectedDoc.examination_id && (
             <button 
               onClick={() => navigate(`/examinations/${selectedDoc.examination_id}`)}
-              className="flex-1 min-w-[200px] flex items-center justify-between bg-purple-600 text-white p-5 rounded-2xl hover:bg-purple-700 transition-all group text-left shadow-lg shadow-purple-200/50 dark:shadow-none active:scale-95"
+              className="flex-1 min-w-0 sm:min-w-[200px] flex items-center justify-between bg-purple-600 text-white p-5 rounded-2xl hover:bg-purple-700 transition-all group text-left shadow-lg shadow-purple-200/50 dark:shadow-none active:scale-95"
             >
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold text-purple-100 uppercase tracking-widest mb-1">{t('documents_explorer.origin')}</p>
-                <p className="font-bold">{t('documents_explorer.view_examination')}</p>
+                <p className="font-bold break-words">{t('documents_explorer.view_examination')}</p>
               </div>
-              <Activity className="w-6 h-6 text-white group-hover:scale-110 transition-transform" />
+              <Activity className="w-6 h-6 text-white group-hover:scale-110 transition-transform shrink-0" />
             </button>
           )}
 
           <button 
             onClick={() => navigate(`/documents/${selectedDoc.id}`)}
-            className="flex-1 min-w-[200px] flex items-center justify-between bg-blue-50 dark:bg-blue-900/10 p-5 rounded-2xl border border-blue-100 dark:border-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all group text-left active:scale-95"
+            className="flex-1 min-w-0 sm:min-w-[200px] flex items-center justify-between bg-blue-50 dark:bg-blue-900/10 p-5 rounded-2xl border border-blue-100 dark:border-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all group text-left active:scale-95"
           >
-            <div>
-              <p className="text-[10px] font-bold text-blue-500 dark:text-blue-400 uppercase tracking-widest mb-1">{t('common.details')}</p>
-              <p className="font-bold text-blue-700 dark:text-blue-300">{t('documents_explorer.full_details')}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1">{t('common.details')}</p>
+              <p className="font-bold text-blue-700 dark:text-blue-300 break-words">{t('documents_explorer.full_details')}</p>
             </div>
-            <ExternalLink className="w-6 h-6 text-blue-400 group-hover:scale-110 transition-transform" />
+            <ExternalLink className="w-6 h-6 text-blue-600 group-hover:scale-110 transition-transform shrink-0" />
           </button>
 
           <button 
             onClick={(e) => handleDownload(e, selectedDoc.id, selectedDoc.filename)}
-            className="flex-1 min-w-[200px] flex items-center justify-between bg-gray-50 dark:bg-dark-bg p-5 rounded-2xl border border-gray-100 dark:border-dark-border hover:bg-gray-100 dark:hover:bg-dark-border transition-all group text-left active:scale-95"
+            className="flex-1 min-w-0 sm:min-w-[200px] flex items-center justify-between bg-gray-50 dark:bg-dark-bg p-5 rounded-2xl border border-gray-100 dark:border-dark-border hover:bg-gray-100 dark:hover:bg-dark-border transition-all group text-left active:scale-95"
             title={t('documents_explorer.download_file')}
           >
-            <div>
-              <p className="text-[10px] font-bold text-gray-400 dark:text-dark-muted uppercase tracking-widest mb-1">{t('common.download')}</p>
-              <p className="font-bold text-gray-700 dark:text-dark-text">{t('documents_explorer.download_file')}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-muted-fg dark:text-dark-muted uppercase tracking-widest mb-1">{t('common.download')}</p>
+              <p className="font-bold text-gray-700 dark:text-dark-text break-words">{t('documents_explorer.download_file')}</p>
             </div>
-            <Download className="w-6 h-6 text-gray-400 group-hover:text-blue-500 transition-colors" />
+            <Download className="w-6 h-6 text-muted-fg group-hover:text-blue-500 transition-colors shrink-0" />
           </button>
         </div>
       </div>
@@ -482,19 +503,22 @@ function DocumentList() {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0 pt-2 sm:pt-0">
             <div className="relative">
                <button 
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     setIsFilterMenuOpen(!isFilterMenuOpen);
                   }}
+                  aria-label={t('common.file_type')}
+                  aria-expanded={isFilterMenuOpen}
                   className={`w-full sm:w-auto flex items-center justify-between px-4 py-2 bg-white dark:bg-dark-surface rounded-xl border transition-all ${!fileTypeFilters.includes('All') ? 'border-blue-500 ring-2 ring-blue-500/10' : 'border-gray-200 dark:border-dark-border hover:border-blue-200'}`}
                >
                   <div className="flex items-center space-x-2">
-                     <Filter className={`w-4 h-4 ${!fileTypeFilters.includes('All') ? 'text-blue-500' : 'text-gray-400'}`} />
+                     <Filter className={`w-4 h-4 ${!fileTypeFilters.includes('All') ? 'text-blue-600' : 'text-muted-fg'}`} />
                      <span className="text-sm font-bold text-gray-700 dark:text-dark-text whitespace-nowrap hidden sm:inline-block">
                         {fileTypeFilters.includes('All') ? t('common.file_type') : `${fileTypeFilters.length} Types`}
                      </span>
                   </div>
-                  <ChevronDown className={`w-4 h-4 ml-2 text-gray-400 transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-4 h-4 ml-2 text-muted-fg transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
                </button>
 
                {isFilterMenuOpen && (
@@ -508,7 +532,7 @@ function DocumentList() {
                         <button
                           key={type}
                           onClick={() => toggleFileType(type)}
-                          className={`w-full flex items-center justify-between px-4 py-3 text-sm font-bold transition-colors ${fileTypeFilters.includes(type) ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600' : 'text-gray-600 dark:text-dark-muted hover:bg-gray-50 dark:hover:bg-dark-bg'}`}
+                          className={`w-full flex items-center justify-between px-4 py-3 text-sm font-bold transition-colors ${fileTypeFilters.includes(type) ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-dark-muted hover:bg-gray-50 dark:hover:bg-dark-bg'}`}
                         >
                           <div className="flex items-center space-x-3">
                             {type === 'All' && <Grid className="w-4 h-4" />}
@@ -518,7 +542,7 @@ function DocumentList() {
                             {type === 'Text' && <FileText className="w-4 h-4" />}
                             <span>{type === 'All' ? t('common.view_all') : type}</span>
                           </div>
-                          {fileTypeFilters.includes(type) && <CheckCircle2 className="w-4 h-4 text-blue-500" />}
+                          {fileTypeFilters.includes(type) && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                         </button>
                       ))}
                    </div>
@@ -542,6 +566,8 @@ function DocumentList() {
         listHeader={ListHeader}
         detail={Preview}
         listWidth="lg:w-[400px] xl:w-[500px]"
+        storageKey="documents"
+        defaultListWidth={420}
         containerRef={containerRef}
         showDetail={isLargeScreen}
       />

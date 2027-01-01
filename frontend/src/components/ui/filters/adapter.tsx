@@ -3,8 +3,15 @@ import type { FilterBarLabels, FilterFacet, FilterOption, FilterValue as Library
 import { DynamicIcon } from '../DynamicIcon';
 import type { FacetDefinition, FacetIcon, FacetOption, FilterValue } from './types';
 
-/** Translation function shape the adapters need (kept structural, not i18next-specific). */
-export type Translate = (key: string, options?: Record<string, unknown>) => string;
+/**
+ * Translation function shape the adapters need (kept structural, not
+ * i18next-specific). Two overloads keep it assignable from i18next's
+ * `TFunction` while still accepting plain mocks in tests.
+ */
+export type Translate = {
+  (key: string): string;
+  (key: string, options: any): string;
+};
 
 /** Render a facet icon — DynamicIcon for strings/IconConfigs, raw node otherwise. */
 export function renderFacetIcon(icon: FacetIcon | undefined | null, className: string): React.ReactNode {
@@ -72,6 +79,9 @@ export function fromLibraryValue(value: LibraryFilterValue): FilterValue {
       kind: 'multi',
       values: value.include.filter((option): option is string => option !== null && !value.exclude.includes(option)),
     };
+  }
+  if (value.kind === 'range') {
+    return { kind: 'range', min: value.min, max: value.max };
   }
   return { kind: 'single', value: value.value === '' ? null : value.value };
 }

@@ -6,7 +6,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "node --test",
+    "test": "npm run build && node --test && npm run test:types",
+    "test:types": "tsc -p tsconfig.types.json",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -21,8 +22,8 @@
     "dist"
   ],
   "devDependencies": {
-    "@types/node": "^24.13.4",
-    "typescript": "^7.0.1"
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=24"

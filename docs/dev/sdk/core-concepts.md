@@ -3,7 +3,7 @@
 Every noun the rest of this set uses is defined here, once. The ASCII
 diagram first, then the nouns in the order they connect.
 
-```
+```text
  extension registry (read-only after boot)
  ┌───────────────────────────────────────────────────────────────────────┐
  │  builtin/{domain}/                                                    │
@@ -40,13 +40,13 @@ An **extension** is the deployed module: one directory under
 every lookup accepts either form
 (`app/extensions/registry.py::domain_of`). A deployed copy bound to a
 patient is an **instance** — its own
-[Instance](#instance) noun below.
+[per-instance model](#extension--the-per-instance-model) below.
 
 ### Kind
 
 The charter's closed set of extension shapes; health hosts `connector`
 (outbound data flows: pull/sync + push) and `bridge` (inbound surfaces:
-`inbound-webhook` / `inbound-api`). Three of the five bundled extensions
+`inbound-webhook` / `inbound-api`). Three of the seven bundled extensions
 are bridges (`dev_dummy`, `webhook`, `health_assistant_bridge`), which is
 why inbound machinery is a first-class surface here.
 

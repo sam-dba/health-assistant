@@ -1,0 +1,58 @@
+# Local build from THIS checkout (includes the Russian `ru` locale commit).
+#
+# Why: standalone/prod compose files pull prebuilt ghcr.io images by default;
+# a local branch commit (like feat/ru-locale) is NOT in those images.
+#
+# Usage from the repository root (tags match HA_BACKEND_IMAGE / HA_FRONTEND_IMAGE):
+#   docker compose --env-file .env \
+#     -f docker/docker-compose.standalone.yml \
+#     -f docker/docker-compose.ru-local-build.example.yml build backend frontend
+#   docker compose --env-file .env \
+#     -f docker/docker-compose.standalone.yml \
+#     -f docker/docker-compose.ru-local-build.example.yml up -d
+#
+# Or build with plain `docker build` and set HA_BACKEND_IMAGE / HA_FRONTEND_IMAGE
+# in `.env` (see ru/USER_GUIDE_AND_DEPLOYMENT_RU.md). Do not run scripts/install.sh
+# over local tags — the installer refuses mutable image refs.
+#
+# Note for RAM-constrained Windows Docker Desktop hosts: containerized `tsc && vite build`
+# can thrash for many minutes. A verified alternative is running `npm run build` on the host
+# (`cd frontend && npm run build`) and packaging `frontend/dist` with a tiny runtime Dockerfile
+# based on the same `serve@14` runtime image (exact commands in the user guide above).
+
+services:
+  migrate:
+    image: ${HA_BACKEND_IMAGE:-health-assistant-backend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+  backend:
+    image: ${HA_BACKEND_IMAGE:-health-assistant-backend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+  worker:
+    image: ${HA_BACKEND_IMAGE:-health-assistant-backend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+  beat:
+    image: ${HA_BACKEND_IMAGE:-health-assistant-backend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+  flower:
+    image: ${HA_BACKEND_IMAGE:-health-assistant-backend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+
+  frontend:
+    image: ${HA_FRONTEND_IMAGE:-health-assistant-frontend:ru-local}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend

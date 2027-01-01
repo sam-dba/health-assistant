@@ -66,7 +66,7 @@ def test_committed_contract_matches_the_python_registry(tmp_path):
     this red, so a backend-only system can no longer render as unknown in the UI.
     """
     generated = tmp_path / "coding-systems.json"
-    generated.write_text(export_json(), encoding="utf-8")
+    generated.write_bytes(export_json().encode("utf-8"))
     assert _CONTRACT.is_file(), f"missing committed contract: {_CONTRACT}"
     assert _CONTRACT.read_bytes() == generated.read_bytes(), (
         "contracts/coding-systems.json is stale — regenerate with "

@@ -14,6 +14,8 @@ import { InstanceField } from '../instances/InstanceField';
 import '../../features/instances/adapters'; // registers the instance adapters
 import { LinksSection } from '../ai/hitl/LinksSection';
 import { RecordFormFooter } from '../records/RecordFormFooter';
+import { apiDetail } from '../../api/axios';
+import { localToday } from '../../utils/localToday';
 
 export interface MedicationFormPrefill {
   name?: string;
@@ -107,13 +109,14 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
   ) {
     const { t } = useTranslation();
     const [selection, setSelection] = useState<CatalogSelection[]>([]);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [links, setLinks] = useState<CatalogSelection[]>([]);
 
     const [formData, setFormData] = useState({
       status: 'active' as MedicationStatus,
       dosage: '',
-      start_date: new Date().toISOString().split('T')[0],
+      start_date: localToday(),
       end_date: '',
       reason: '',
       note: '',
@@ -151,7 +154,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
           ...prev,
           status: prefill.status ? normalizeMedicationStatus(prefill.status) : 'active',
           dosage: prefill.dosage || '',
-          start_date: prefill.start_date ? prefill.start_date.split('T')[0] : new Date().toISOString().split('T')[0],
+          start_date: prefill.start_date ? prefill.start_date.split('T')[0] : localToday(),
           end_date: prefill.end_date ? prefill.end_date.split('T')[0] : '',
           reason: prefill.reason || '',
           note: prefill.note || ''
@@ -184,7 +187,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
         setFormData({
           status: 'active',
           dosage: '',
-          start_date: new Date().toISOString().split('T')[0],
+          start_date: localToday(),
           end_date: '',
           reason: '',
           note: '',
@@ -222,6 +225,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
       if (e) e.preventDefault();
       if (loading || (!medication && selection.length === 0)) return;
       setLoading(true);
+      setSaveError(null);
 
       try {
         const payload: MedicationFormPayload = {
@@ -242,7 +246,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
 
         await onSubmit(payload);
       } catch (err) {
-        console.error("Failed to save medication form", err);
+        setSaveError(apiDetail(err) || t('common.error'));
       } finally {
         setLoading(false);
       }
@@ -277,11 +281,16 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
     return (
       <form id={formId} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 min-h-0 overflow-y-auto p-8 space-y-8 custom-scrollbar">
+          {saveError && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+              {saveError}
+            </div>
+          )}
           {/* Substance Selection */}
           {!medication && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold text-gray-400 dark:text-dark-muted uppercase tracking-widest px-1 flex items-center">
+                <label className="text-xs font-bold text-muted-fg dark:text-dark-muted uppercase tracking-widest px-1 flex items-center">
                   <Search className="w-3 h-3 mr-2" />
                   {t('medications.modal.select_from_catalog')}
                 </label>
@@ -351,7 +360,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
 
           {medication && (
              <div className="p-6 bg-gray-50 dark:bg-dark-bg rounded-2xl border border-gray-100 dark:border-dark-border">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">{t('medications.modal.editing_record_for')}</p>
+                <p className="text-xs font-bold text-muted-fg uppercase tracking-widest mb-1">{t('medications.modal.editing_record_for')}</p>
                 <h3 className="text-xl font-bold text-gray-900 dark:text-dark-text">{medication.code.text}</h3>
              </div>
           )}
@@ -359,7 +368,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
           {/* Timing & Frequency Section */}
           <div className="space-y-6">
              <div className="flex items-center space-x-2 border-b border-gray-50 dark:border-dark-border pb-2">
-                <Clock className="w-4 h-4 text-blue-500" />
+                <Clock className="w-4 h-4 text-blue-600" />
                 <h3 className="text-sm font-bold text-gray-900 dark:text-dark-text tracking-tight">{t('medications.modal.prescription_schedule')}</h3>
              </div>
 
@@ -378,7 +387,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
                       time_of_day: p.times,
                       display: t(`medications.modal.presets.${p.key}`)
                     })}
-                    className="px-3 py-1.5 bg-gray-50 dark:bg-dark-bg border border-gray-100 dark:border-dark-border rounded-xl text-xs font-bold text-gray-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-600 dark:hover:text-blue-400 transition-all"
+                    className="px-3 py-1.5 bg-gray-50 dark:bg-dark-bg border border-gray-100 dark:border-dark-border rounded-xl text-xs font-bold text-muted-fg hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-600 dark:hover:text-blue-400 transition-all"
                   >
                     {t(`medications.modal.presets.${p.key}`)}
                   </button>
@@ -388,7 +397,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-gray-50/50 dark:bg-dark-bg/30 p-6 rounded-2xl border border-gray-50 dark:border-dark-border">
                 <div className="space-y-6">
                   <div className="space-y-3">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('medications.modal.repeat_every')}</label>
+                    <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1">{t('medications.modal.repeat_every')}</label>
                     <div className="flex items-center space-x-2">
                       <input 
                         type="number" 
@@ -412,14 +421,14 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
 
                   {timing.period_unit === 'week' && (
                     <div className="space-y-3">
-                       <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('medications.modal.specific_days')}</label>
+                       <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1">{t('medications.modal.specific_days')}</label>
                        <div className="flex justify-between">
                           {['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(d => (
                             <button
                               key={d}
                               type="button"
                               onClick={() => toggleDay(d)}
-                              className={`w-8 h-8 rounded-full text-[10px] font-bold uppercase transition-all ${timing.days_of_week?.includes(d) ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border text-gray-400'}`}
+                              className={`w-8 h-8 rounded-full text-[10px] font-bold uppercase transition-all ${timing.days_of_week?.includes(d) ? 'bg-blue-600 text-white shadow-md' : 'bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border text-muted-fg'}`}
                             >
                               {d[0]}
                             </button>
@@ -455,7 +464,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
           {/* Form Fields */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
             <div className="space-y-4">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('medications.modal.current_status')}</label>
+              <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1">{t('medications.modal.current_status')}</label>
               <select
                 className="w-full px-4 py-3 bg-gray-50 dark:bg-dark-bg border-none rounded-xl text-gray-900 dark:text-dark-text focus:ring-2 focus:ring-blue-500/20 outline-hidden"
                 value={formData.status}
@@ -473,7 +482,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
             </div>
 
             <div className="space-y-4">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('medications.modal.dosage')}</label>
+              <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1">{t('medications.modal.dosage')}</label>
               <input
                 type="text"
                 placeholder={t('medications.modal.dosage_placeholder')}
@@ -484,7 +493,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
             </div>
 
             <div className="space-y-4">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">{t('medications.indications')}</label>
+              <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1">{t('medications.indications')}</label>
               <input
                 type="text"
                 placeholder={t('medications.modal.reason_placeholder')}
@@ -514,7 +523,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 flex items-center">
+              <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1 flex items-center">
                 <Calendar className="w-3 h-3 mr-2" />
                 {t('medications.modal.start_date')}
               </label>
@@ -526,7 +535,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 flex items-center">
+              <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1 flex items-center">
                 <Calendar className="w-3 h-3 mr-2" />
                 {t('medications.modal.end_date_opt')}
               </label>
@@ -539,7 +548,7 @@ export const MedicationForm = forwardRef<MedicationFormHandle, MedicationFormPro
           </div>
 
           <div className="space-y-4">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1 flex items-center">
+            <label className="text-[10px] font-bold text-muted-fg uppercase tracking-widest px-1 flex items-center">
               <Info className="w-3 h-3 mr-2" />
               {t('medications.modal.additional_notes')}
             </label>

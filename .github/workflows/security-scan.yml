@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  merge_group:
   schedule:
     # Weekly (Monday 06:00 UTC) — catches newly-published advisories in
     # pinned dependencies even when the code hasn't changed.
@@ -14,12 +15,15 @@ concurrency:
   group: security-scan-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   python-dependency-scan:
     name: pip-audit (backend)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
@@ -27,7 +31,7 @@ jobs:
       # exit 127. Same fix as test.yml (dbc5b02); family pattern
       # (career/study ci.yml): astral-sh/setup-uv.
       - name: Set up uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       - name: Install pip-audit
@@ -42,17 +46,37 @@ jobs:
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes > /tmp/reqs.txt
           grep -v '^neuronection-auth-kit' /tmp/reqs.txt > /tmp/reqs-pypl.txt
-          pip-audit -r /tmp/reqs-pypl.txt --no-deps --strict
+          # --- Documented exceptions (reviewed, dated) -------------------
+          # PYSEC-2026-4403..4406: four advisories against orjson, published
+          # 2026-12-10 after the last green run. orjson arrives ONLY
+          # transitively (langsmith, langgraph-sdk,
+          # langgraph-checkpoint-postgres); no app code imports it, the
+          # default checkpoint serde is JSON, and LangSmith tracing is off
+          # unless an operator sets its environment. There is no fixed
+          # release: 3.13.0, the newest on PyPI, is itself listed as
+          # last_affected, so an upgrade cannot clear this.
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22):
+          # Pillow ImageMath INTEGER division/modulo overflow on a crafted
+          # mode-I image (DoS). No app code uses ImageMath and Pillow's newest
+          # release (13.0.0) is listed as last_affected, so an upgrade cannot
+          # clear this. Re-review as soon as upstream ships a fix and drop
+          # these lines then - exceptions must not outlive their advisories.
+          pip-audit -r /tmp/reqs-pypl.txt --no-deps --strict \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln CVE-2026-137940
 
   frontend-dependency-scan:
     name: pnpm audit (frontend)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: "pnpm"
@@ -80,7 +104,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # gitleaks-action@v2 aborts on org-owned repos without a
@@ -100,7 +124,7 @@ jobs:
           pin=.github/gitleaks-pin.json
           config=.gitleaks.toml
           baseline=.gitleaks-baseline.json
-          if [ "$event" = "pull_request" ]; then
+          if [ "$event" = "pull_request" ] || [ "$event" = "merge_group" ]; then
             pin=/tmp/gitleaks-pin.json
             config=/tmp/gitleaks.toml
             baseline=/tmp/gitleaks-baseline.json

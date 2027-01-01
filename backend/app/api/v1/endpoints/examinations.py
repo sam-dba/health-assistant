@@ -229,6 +229,7 @@ async def list_examination_categories(
 @router.get("", response_model=list[ExaminationSummaryResponse])
 async def list_examinations(
     patient_id: str | None = None,
+    doctor_id: UUID | None = None,
     limit: int = 50,
     offset: int = 0,
     current_user: TokenData = Depends(get_current_user),
@@ -258,7 +259,14 @@ async def list_examinations(
         # the tenant-wide list.
         query = await apply_patient_scope(query, ExaminationModel.patient_id, current_user, db)
 
-    query = query.order_by(ExaminationModel.examination_date.desc()).limit(limit).offset(offset)
+    if doctor_id:
+        query = query.where(ExaminationModel.doctors.any(DoctorModel.id == doctor_id))
+
+    query = (
+        query.order_by(ExaminationModel.examination_date.desc(), ExaminationModel.id)
+        .limit(limit)
+        .offset(offset)
+    )
     result = await db.execute(query)
     examinations = result.scalars().unique().all()
 
@@ -331,6 +339,14 @@ async def get_examination(
     # No need to check for not examination here as check_examination_access already did
 
     exam_dict = examination.to_dict()
+    # Attach the API-resolved range + provenance to every observation so the
+    # exam detail view computes status from the same bounds it displays
+    # (UX-REC-31: no HIGH badge on a value printed inside its own range).
+    from app.services.fhir.fhir_service import _serialize_observations_with_ranges
+
+    exam_dict["observations"] = await _serialize_observations_with_ranges(
+        db, examination.observations or []
+    )
     exam_dict["document_statuses"] = [
         {
             "id": doc.id,

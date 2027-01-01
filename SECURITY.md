@@ -687,7 +687,8 @@ retention (constitution rule 10).
 
 - Every mapped table carries a lifecycle class (`record | operational |
   transient`) in `contracts/data-model.lifecycle.txt`, mirrored in
-  `app/core/data_lifecycle.py`. Gate D6 fails any unclassified table.
+  `app/core/data_lifecycle.py`. The data-lifecycle gate fails any unclassified
+  table.
 - Erasure is one ordered cascade walker (`app/services/erasure.py`), never
   per-table ad-hoc deletes: children before parents, subject row last, one
   transaction. Dry-run returns the per-table impact report without deleting;
@@ -818,7 +819,7 @@ clinical storage, the tool surface, or exports without passing those
 gates. BYOK provider keys are Fernet-sealed at rest
 (`ai_providers.api_key`) and are read only at the moment of an outbound
 call; they are masked in every response. See
-[docs/AI_SYSTEM.md](docs/AI_SYSTEM.md) and [docs/API.md](docs/API.md).
+[docs/user/ai-system.md](docs/user/ai-system.md) and [docs/dev/api.md](docs/dev/api.md).
 
 ## Supported versions
 

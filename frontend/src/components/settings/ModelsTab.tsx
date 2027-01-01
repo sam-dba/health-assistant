@@ -10,8 +10,10 @@ import {
   type ModelRegistryPatch,
 } from '@neuronection/assistant-ui';
 import { useAIConfigStore } from '../../store/slices/aiConfigSlice';
+import { apiDetail } from '../../api/axios';
 import { AIModelCapability } from '../../api/aiConfig';
 import { useUIStore } from '../../store/slices/uiSlice';
+import { isEmbeddingsModel, type AiConfigScope } from '../../utils/aiTaskScope';
 
 // Reasoning-effort values accepted for reasoning-family models (OpenAI
 // chat completions); 'none' makes them function-tool compatible.
@@ -31,7 +33,7 @@ const CAP_ICONS: Record<AIModelCapability, typeof FileText> = {
  *  capabilities (mirrors the §15 inference: whisper → stt, tts → tts). */
 function inferRemoteCaps(externalId: string): string[] {
   const id = externalId.toLowerCase();
-  if (/embedding|bge/.test(id)) return ['embeddings'];
+  if (/embed|bge/.test(id)) return ['embeddings'];
   if (/whisper|transcribe|stt/.test(id)) return ['stt'];
   if (/^tts|tts-|speech|voice/.test(id)) return ['tts'];
   if (/vision|vl|llava|omni|gpt-4o|gpt-4\.1|gpt-4-turbo|multimodal/.test(id))
@@ -45,7 +47,7 @@ interface RemoteState {
   error: string | null;
 }
 
-export const ModelsTab: React.FC = () => {
+export const ModelsTab: React.FC<{ scope?: AiConfigScope }> = ({ scope = 'global' }) => {
   const { t } = useTranslation();
   const showConfirmation = useUIStore((state) => state.showConfirmation);
   const {
@@ -58,6 +60,9 @@ export const ModelsTab: React.FC = () => {
     error,
     clearError,
   } = useAIConfigStore();
+  const embeddingsAllowed = scope === 'global';
+  const capsForScope = (caps: string[]) =>
+    embeddingsAllowed ? caps : caps.filter((cap) => cap !== 'embeddings');
 
   const [expandedProviderId, setExpandedProviderId] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -82,7 +87,12 @@ export const ModelsTab: React.FC = () => {
       .then((list) => {
         if (!cancelled) {
           setRemote({
-            models: (list ?? []).map((m: any) => ({ id: m.id, caps: inferRemoteCaps(m.id) })),
+            models: (list ?? [])
+              .map((m: any) => ({ id: m.id, caps: inferRemoteCaps(m.id) }))
+              .filter(
+                (entry: { caps: string[] }) =>
+                  embeddingsAllowed || !entry.caps.includes('embeddings'),
+              ),
             state: 'ready',
             error: null,
           });
@@ -90,13 +100,13 @@ export const ModelsTab: React.FC = () => {
       })
       .catch((err: any) => {
         if (!cancelled) {
-          setRemote({ models: [], state: 'error', error: err?.message ?? 'Failed to fetch models' });
+          setRemote({ models: [], state: 'error', error: apiDetail(err) || 'Failed to fetch models' });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [expandedProviderId, providers, fetchExternalModels, retryNonce]);
+  }, [expandedProviderId, providers, fetchExternalModels, retryNonce, embeddingsAllowed]);
 
   const registryProviders = providers.map((provider) => ({
     id: provider.id,
@@ -105,7 +115,10 @@ export const ModelsTab: React.FC = () => {
     baseUrl: provider.api_base || undefined,
   }));
 
-  const registryModels: ModelRegistryModel[] = models.map((model) => ({
+  const visibleModels = embeddingsAllowed
+    ? models
+    : models.filter((model) => !isEmbeddingsModel(model));
+  const registryModels: ModelRegistryModel[] = visibleModels.map((model) => ({
     id: model.id,
     providerId: model.provider_id,
     externalId: model.model_name,
@@ -124,18 +137,20 @@ export const ModelsTab: React.FC = () => {
 
   const capDescriptors: CapabilityDescriptor[] = (
     ['text', 'vision', 'tools', 'stt', 'tts', 'embeddings', 'decision'] as AIModelCapability[]
-  ).map((cap) => ({
-    value: cap,
-    label: t(`settings.ai.caps_${cap}`),
-    icon: CAP_ICONS[cap],
-  }));
+  )
+    .filter((cap) => embeddingsAllowed || cap !== 'embeddings')
+    .map((cap) => ({
+      value: cap,
+      label: t(`settings.ai.caps_${cap}`),
+      icon: CAP_ICONS[cap],
+    }));
 
   const handleAdd = async (providerId: string, draft: ModelRegistryDraft) => {
     await createModel(providerId, {
       name: draft.label?.trim() || draft.externalId,
       model_name: draft.externalId,
       description: draft.extra?.description?.trim() || undefined,
-      capabilities: draft.caps as AIModelCapability[],
+      capabilities: capsForScope(draft.caps) as AIModelCapability[],
       decision_transport: draft.decisionTransport ?? null,
       is_active: true,
       max_tokens: draft.maxTokens ?? undefined,
@@ -162,7 +177,9 @@ export const ModelsTab: React.FC = () => {
     }
     await updateModel(model.id, {
       ...(patch.label !== undefined ? { name: patch.label } : {}),
-      ...(patch.caps !== undefined ? { capabilities: patch.caps as AIModelCapability[] } : {}),
+      ...(patch.caps !== undefined
+        ? { capabilities: capsForScope(patch.caps) as AIModelCapability[] }
+        : {}),
       ...(patch.temperature !== undefined ? { temperature: patch.temperature } : {}),
       ...(patch.maxTokens !== undefined ? { max_tokens: patch.maxTokens } : {}),
       ...(patch.decisionTransport !== undefined
@@ -190,12 +207,16 @@ export const ModelsTab: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-500 dark:text-dark-muted">{t('settings.ai.hint')}</p>
+      <p className="text-sm text-muted-fg dark:text-dark-muted">{t('settings.ai.hint')}</p>
       <ModelRegistry
         providers={registryProviders}
         models={registryModels}
         caps={capDescriptors}
-        standaloneCaps={['stt', 'tts', 'embeddings', 'decision']}
+        standaloneCaps={
+          embeddingsAllowed
+            ? ['stt', 'tts', 'embeddings', 'decision']
+            : ['stt', 'tts', 'decision']
+        }
         standaloneLabel={t('settings.ai.caps_standalone')}
         capImplications={{ vision: ['text'], tools: ['text'] }}
         defaultCaps={(provider) =>

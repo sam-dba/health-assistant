@@ -1,8 +1,17 @@
 import axios, { type AxiosRequestConfig } from 'axios';
 import { offlineService } from '../services/offlineService';
+import { clearSessionState } from '../utils/auth';
 import { notifyAccessDenied } from './accessDeniedToast';
 import { stepUpChallengeOf } from '../services/stepUpTypes';
 import { resolveStepUp } from '../components/auth/stepUpController';
+
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    skipAuthzToast?: boolean;
+    _retry?: boolean;
+    _stepUpRetry?: boolean;
+  }
+}
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -128,13 +137,12 @@ api.interceptors.request.use(
     // Check if offline for modification requests
     const isModification = ['post', 'put', 'patch', 'delete'].includes(config.method?.toLowerCase() || '');
     if (!navigator.onLine && isModification) {
-      // Add to queue and pretend it's processing to avoid app crashing
-      // We return a mock response that the frontend can handle
-      await offlineService.addToQueue(config);
-      return Promise.reject({
-        message: 'OFFLINE_QUEUED',
-        config
-      });
+      try {
+        await offlineService.addToQueue(config);
+        return Promise.reject({ message: 'OFFLINE_QUEUED', config });
+      } catch (offlineError) {
+        return Promise.reject(offlineError);
+      }
     }
 
     return config;
@@ -179,8 +187,12 @@ api.interceptors.response.use(
     if (!error.response && isNetworkError(error)) {
        const isModification = ['post', 'put', 'patch', 'delete'].includes(originalRequest.method?.toLowerCase() || '');
        if (isModification) {
-          await offlineService.addToQueue(originalRequest);
-          return Promise.resolve({ data: { _offline: true, message: 'Queued for sync' }, status: 202 });
+          try {
+            await offlineService.addToQueue(originalRequest);
+            return Promise.resolve({ data: { _offline: true, message: 'Queued for sync' }, status: 202 });
+          } catch (offlineError) {
+            return Promise.reject(offlineError);
+          }
        }
     }
 
@@ -205,7 +217,8 @@ api.interceptors.response.use(
       try {
         const refreshed = await refreshSession();
         if (!refreshed) {
-          clearAuthData();
+          await clearSessionState();
+          window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
           window.location.href = '/login';
           return Promise.reject(error);
         }
@@ -214,7 +227,8 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         // Refresh failed - the session is gone (expired family / revocation)
-        clearAuthData();
+        await clearSessionState();
+        window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
         window.location.href = '/login';
         return Promise.reject(refreshError);
       }
@@ -226,7 +240,11 @@ api.interceptors.response.use(
     // answer with the same status but no marker: they are business answers
     // the caller handles, and toasting them would mislabel them as "your
     // role does not allow this action". Never retried, never redirected.
-    if (error.response?.status === 403 && error.response?.headers?.['x-authz-denied']) {
+    if (
+      error.response?.status === 403 &&
+      error.response?.headers?.['x-authz-denied'] &&
+      !originalRequest?.skipAuthzToast
+    ) {
       notifyAccessDenied();
     }
 
@@ -299,51 +317,52 @@ export function refreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
-/**
- * Clears local authentication/session data (§10: the tokens themselves are
- * HttpOnly cookies — only the backend can clear those, via POST /auth/logout;
- * this sweeps the local leftovers). Called when the session is gone.
+/** Human-readable detail from an axios error response.
+ *
+ * FastAPI answers errors as ``detail``: a string, a pydantic 422 array
+ * (``{loc, msg}``), or a structured object (``{code, message, …}``).
+ * Components must render this detail — never the generic axios
+ * ``Request failed with status code N`` message — when the server gave a
+ * well-defined error.
  */
-function clearAuthData(): void {
-  // Legacy pre-H3 token keys — defensive: nothing writes them anymore.
-  LEGACY_TOKEN_KEYS.forEach((key) => localStorage.removeItem(key));
-
-  // Remove user data and session
-  const authStore = localStorage.getItem('authStore');
-  if (authStore) {
-    const parsed = JSON.parse(authStore);
-    const { user } = parsed;
-    localStorage.setItem('authStore', JSON.stringify({ user }));
+export function apiDetail(error: unknown): string {
+  const response = (
+    error as {
+      response?: { data?: { detail?: unknown }; status?: number };
+      message?: string;
+    }
+  )?.response;
+  const detail = response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((entry) => {
+        if (entry === null || typeof entry !== 'object') return String(entry);
+        const record = entry as { loc?: unknown; msg?: unknown };
+        const loc = Array.isArray(record.loc)
+          ? record.loc.filter((part) => part !== 'body').join('.')
+          : '';
+        const msg =
+          typeof record.msg === 'string' ? record.msg : String(record.msg ?? '');
+        return loc ? `${loc}: ${msg}` : msg;
+      })
+      .filter((part) => part.length > 0);
+    if (parts.length > 0) return parts.join('; ');
   }
-
-  // Clear patient-related localStorage data
-  const keysToRemove = [
-    'selectedPatientId',
-    'patientData',
-    'patientLayout',
-    'savedPatients',
-    'activeExaminationId',
-    'examinationData',
-    'activeDocumentId',
-    'documentData',
-    'recentDocuments',
-    'activeBiomarkerId',
-    'biomarkerData',
-    'dashboardConfig',
-    'activeMedicationId',
-    'medicationData',
-    'activeAllergyId',
-    'allergyData',
-    'activeDoctorId',
-    'doctorData',
-    'wearableData'
-  ];
-
-  keysToRemove.forEach(key => {
-    localStorage.removeItem(key);
-  });
-
-  window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+  if (detail !== null && typeof detail === 'object') {
+    const record = detail as { message?: unknown; detail?: unknown };
+    if (typeof record.message === 'string' && record.message.trim()) {
+      return record.message;
+    }
+    if (typeof record.detail === 'string' && record.detail.trim()) {
+      return record.detail;
+    }
+    return JSON.stringify(detail);
+  }
+  if (typeof (error as { message?: unknown })?.message === 'string') {
+    return String((error as { message: string }).message);
+  }
+  return String(error);
 }
 
 export type { AxiosRequestConfig };

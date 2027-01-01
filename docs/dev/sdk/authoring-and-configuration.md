@@ -9,8 +9,8 @@ the nouns.
 ## Contents
 
 [Directory & files](#the-directory-one-builtin-folder) ·
-[manifest.json](#1-manifestjson-the-charter-envelope) ·
-[config_flow.py](#2-configflowpy) · [provider.py](#3-providerpy) ·
+[manifest.json](#1-manifestjson--the-charter-envelope) ·
+[config_flow.py](#2-config_flowpy) · [provider.py](#3-providerpy) ·
 [Pull data + cursors](#pull-data-and-cursors) ·
 [Webhook handlers](#webhook-handlers-opt-in-push) ·
 [Two-way API proxy](#two-way-api-proxy-opt-in-bridge-kind) ·
@@ -25,7 +25,7 @@ the nouns.
 [Catalog proposals](#catalog-proposals-auto-applied) ·
 [HITL proposals](#hitl-proposals-human-review) ·
 [Document pull](#document-pull) ·
-[Treatment resources](#medications-allergies-immunizations) ·
+[Treatment resources](#medications-allergies--immunizations) ·
 [Webhook signatures](#webhook-signature-verification-reusable-helpers) ·
 [Building FHIR observations](#building-fhir-observations) ·
 [Enabling](#enabling-your-integration)
@@ -645,10 +645,11 @@ Errors are `ExtensionError` — one closed 15-code enum + capped detail
 - `rate-limited` — skips the current sync cycle gracefully; exhaustion of
   429 retries raises it automatically. Carries `retry_after_seconds`
   (from the last seen `Retry-After`, both integer-seconds and HTTP-date
-  forms per RFC 7231); when set, the worker writes a Redis cooldown key
-  `sync_cooldown:{integration_id}` with TTL clamped `[60s, 1h]` so the
-  60-second beat doesn't re-stampede a closed window. Degrades gracefully
-  when Redis is down.
+  forms per RFC 7231); when set, the worker writes `next_retry_at` on every
+  `integration_sync_state` row of the instance (the later of the hint and
+  the exponential streak, capped at 1 h) so the 60-second beat doesn't
+  re-stampede a closed window. Backoff is data; there is no Redis cooldown
+  key, and the same rows drive the circuit breaker.
 - `invalid` — the configuration is invalid and the user must
   **reconfigure** (a malformed SMART discovery, a DCR rejection, a secret
   key that can't decrypt a stored value) — distinct from `auth`
@@ -966,7 +967,7 @@ a contract entry plus a row, never a migration); `dedup_key` is unique per
 **State machine.** The closed lifecycle is
 `proposed | approved | rejected | applied | failed | expired | superseded`:
 
-```
+```text
 proposed ──approve──▶ approved ──apply ok──▶ applied
    │                      └────apply error──▶ failed
    ├──reject/cancel──▶ rejected
@@ -1252,7 +1253,7 @@ obs_categorical = (
 > use `set_value_codeable_concept(code, system, display?)` instead — the
 > hard validator rejects `value_string` on STATE biomarkers; only
 > `valueCodeableConcept` with a coding from the biomarker's
-> `allowed_states` set is accepted. See `docs/STATE_BIOMARKERS.md`.
+> `allowed_states` set is accepted. See `docs/dev/state-biomarkers.md`.
 
 ```python
 obs_state = (

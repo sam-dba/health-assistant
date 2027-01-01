@@ -92,6 +92,16 @@ def _post_request(payload: dict):
     return req
 
 
+_last_ts = 0
+
+
+def _next_ts() -> int:
+    """Monotonic epoch timestamp — identical signed requests are replay-guarded."""
+    global _last_ts
+    _last_ts = max(int(time.time()), _last_ts + 1)
+    return _last_ts
+
+
 def _sign(secret: str, method: str, path: str, body: bytes, timestamp: int) -> str:
     parts = [method.upper().encode(), b"\n", path.encode(), b"\n"]
     parts.append(f"{timestamp}".encode() + b"\n")
@@ -100,7 +110,7 @@ def _sign(secret: str, method: str, path: str, body: bytes, timestamp: int) -> s
 
 
 def _signed_request(secret: str, method: str, path: str, body: bytes, json_payload: dict):
-    ts = int(time.time())
+    ts = _next_ts()
     req = MagicMock()
     req.method = method
     req.headers = {
@@ -189,8 +199,16 @@ async def stt_ctx():
             )
         )
         await db.commit()
+        from tests._catalog_testing import grant_official_consent
+
+        await grant_official_consent(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            extension_id="health-assistant-bridge",
+        )
         return {
             "tenant_id": tenant_id,
+            "user_id": user_id,
             "integration_id": integration_id,
             "api_secret": api_secret,
         }

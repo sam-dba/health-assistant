@@ -62,8 +62,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalogs.policy import (
     DEFAULT_CATALOG_POLICY,
     CatalogPermissionDenied,
+    CatalogPolicyError,
     CatalogReferenceError,
     CatalogUniqueViolation,
+    acting_role,
 )
 from app.models.anatomy_model import AnatomyStructure
 from app.models.biomarker_model import (
@@ -289,7 +291,7 @@ async def delete_catalog_item(
     if obj is None:
         return False
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         obj.scope,
         item_created_by=obj.created_by,
         actor_user_id=actor.user_id,
@@ -330,7 +332,7 @@ async def promote_catalog_item(
         return None
     target = CatalogScope(target_scope)
     from_scope = obj.scope.value if obj.scope is not None else None
-    DEFAULT_CATALOG_POLICY.check_promote(actor.role, obj.scope, target)
+    DEFAULT_CATALOG_POLICY.check_promote(acting_role(actor), obj.scope, target)
     await _check_slug_collision(db, model, obj, target, actor.tenant_id)
     if target.value == "system":
         obj.tenant_id = None
@@ -394,7 +396,9 @@ async def create_medication(db: AsyncSession, actor: Any, data: MedicationCatalo
             class_concept_slug=data.class_concept_slug,
         ),
     )
-    DEFAULT_CATALOG_POLICY.assign_create_scope(actor.role, obj, actor.tenant_id, actor.user_id)
+    DEFAULT_CATALOG_POLICY.assign_create_scope(
+        acting_role(actor), obj, actor.tenant_id, actor.user_id
+    )
     assert_valid_fhir(obj)
     db.add(obj)
     try:
@@ -423,7 +427,7 @@ async def update_medication(
     if obj is None:
         return None
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         obj.scope,
         item_created_by=obj.created_by,
         actor_user_id=actor.user_id,
@@ -477,7 +481,9 @@ async def create_allergy(db: AsyncSession, actor: Any, data: AllergyCatalogCreat
             class_concept_slug=data.class_concept_slug,
         ),
     )
-    DEFAULT_CATALOG_POLICY.assign_create_scope(actor.role, obj, actor.tenant_id, actor.user_id)
+    DEFAULT_CATALOG_POLICY.assign_create_scope(
+        acting_role(actor), obj, actor.tenant_id, actor.user_id
+    )
     assert_valid_fhir(obj)
     db.add(obj)
     try:
@@ -505,7 +511,7 @@ async def update_allergy(
     if obj is None:
         return None
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         obj.scope,
         item_created_by=obj.created_by,
         actor_user_id=actor.user_id,
@@ -569,7 +575,7 @@ def _derive_slug(name: str, prefix: str = "vaccine") -> str:
 
 
 async def create_vaccine(db: AsyncSession, actor: Any, data: VaccineCatalogCreate) -> dict:
-    scope = DEFAULT_CATALOG_POLICY.create_scope(actor.role)
+    scope = DEFAULT_CATALOG_POLICY.create_scope(acting_role(actor))
     slug = _derive_slug(data.name)
     if await _slug_taken(db, VaccineCatalog, slug, actor.tenant_id, scope):
         raise CatalogUniqueViolation(
@@ -586,7 +592,9 @@ async def create_vaccine(db: AsyncSession, actor: Any, data: VaccineCatalogCreat
             kind=ConceptKind.VACCINE_CLASS,
         ),
     )
-    DEFAULT_CATALOG_POLICY.assign_create_scope(actor.role, obj, actor.tenant_id, actor.user_id)
+    DEFAULT_CATALOG_POLICY.assign_create_scope(
+        acting_role(actor), obj, actor.tenant_id, actor.user_id
+    )
     assert_valid_fhir(obj)
     db.add(obj)
     try:
@@ -629,7 +637,7 @@ async def update_vaccine(
     if obj is None:
         return None
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         obj.scope,
         item_created_by=obj.created_by,
         actor_user_id=actor.user_id,
@@ -692,7 +700,7 @@ async def create_anatomy(db: AsyncSession, actor: Any, data: AnatomyStructureCre
         structure = await anatomy_service.create_anatomy_structure(
             db,
             data,
-            role=actor.role,
+            role=acting_role(actor),
             tenant_id=actor.tenant_id,
             user_id=actor.user_id,
         )
@@ -714,7 +722,7 @@ async def update_anatomy(
     if structure is None:
         return None
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         structure.scope,
         item_created_by=structure.created_by,
         actor_user_id=actor.user_id,
@@ -792,7 +800,7 @@ async def create_concept(db: AsyncSession, actor: Any, data: ConceptCreate) -> d
             name=data.name,
             kinds=_concept_kinds(data),
             tenant_id=tenant_id,
-            role=actor.role,
+            role=acting_role(actor),
             description=data.description,
             parent_id=parent_id,
             coding_system=data.coding_system,
@@ -828,7 +836,7 @@ async def update_concept(
         )
     try:
         concept = await svc.update_concept(
-            item_id, actor.tenant_id, actor.role, actor=actor, **fields
+            item_id, actor.tenant_id, acting_role(actor), actor=actor, **fields
         )
         await mark_user_modified_for_model(db, Concept, concept.id)
         await db.commit()
@@ -853,7 +861,7 @@ async def delete_concept(db: AsyncSession, actor: Any, item_id: UUID) -> bool:
     polymorphic graph must not dangle)."""
     svc = ConceptService(db)
     try:
-        await svc.delete_concept(item_id, actor.tenant_id, actor.role, actor=actor)
+        await svc.delete_concept(item_id, actor.tenant_id, acting_role(actor), actor=actor)
         await db.commit()
     except PermissionError as exc:
         raise CatalogPermissionDenied(str(exc)) from exc
@@ -906,6 +914,8 @@ def serialize_biomarker(bio: BiomarkerDefinition, viewer_tenant_id: UUID | None 
     ``None`` (``class_concept_id`` keeps its stored value). ``None`` viewer
     means a system-only viewer; every caller threads the request's tenant.
     """
+    from app.services.biomarkers.report_registry import available_reports_for
+
     concept = bio.class_concept
     concept_visible = _concept_displayable(concept, viewer_tenant_id)
     return {
@@ -920,6 +930,7 @@ def serialize_biomarker(bio: BiomarkerDefinition, viewer_tenant_id: UUID | None 
         "class_concept_slug": concept.slug if concept_visible else None,
         "class_concept_name": concept.name if concept_visible else None,
         "aliases": bio.aliases or [],
+        "available_reports": available_reports_for(bio.code, bio.slug),
         "preferred_unit_id": str(bio.preferred_unit_id) if bio.preferred_unit_id else None,
         "preferred_unit_symbol": bio.preferred_unit.symbol if bio.preferred_unit else None,
         "info": bio.info,
@@ -1077,6 +1088,26 @@ def _raise_state_telemetry_guard(existing: BiomarkerDefinition, data: BiomarkerU
         )
 
 
+def raise_cgm_telemetry_guard(
+    code: str | None, slug: str | None, requested_is_telemetry: bool | None
+) -> None:
+    """CGM-family definitions cannot enable telemetry routing.
+
+    The canonical CGM store is ``fhir_observations`` (durable clinical records);
+    ``telemetry_data`` is an operational Timescale store with finite retention
+    and no FK/RLS/soft-delete. Enabled definitions are refused at every catalog
+    write boundary (domain, generic, proposal apply and AI auto-create), and the
+    migration worker keeps an independent backstop.
+    """
+    from app.services.analytics.cgm_family import is_cgm_family
+
+    if bool(requested_is_telemetry) and is_cgm_family(code, slug):
+        raise CatalogPolicyError(
+            "cgm_telemetry_not_supported",
+            "CGM-family biomarkers stay in fhir_observations and cannot be telemetry",
+        )
+
+
 async def _biomarker_slug(
     db: AsyncSession, data: BiomarkerCreate, tenant_id: UUID | None, scope: CatalogScope
 ) -> str:
@@ -1109,8 +1140,9 @@ async def create_biomarker(db: AsyncSession, actor: Any, data: BiomarkerCreate) 
 
     unit_id = await _resolve_unit_id(db, data.preferred_unit_id, data.preferred_unit_symbol)
     class_concept_id = await _resolve_biomarker_class(db, actor, data)
-    scope = DEFAULT_CATALOG_POLICY.create_scope(actor.role)
+    scope = DEFAULT_CATALOG_POLICY.create_scope(acting_role(actor))
     slug = await _biomarker_slug(db, data, actor.tenant_id, scope)
+    raise_cgm_telemetry_guard(data.code, slug, data.is_telemetry)
     bio = BiomarkerDefinition(
         slug=slug,
         name=data.name,
@@ -1127,7 +1159,9 @@ async def create_biomarker(db: AsyncSession, actor: Any, data: BiomarkerCreate) 
         value_type=data.value_type,
         supports_multi_state=bool(data.supports_multi_state),
     )
-    DEFAULT_CATALOG_POLICY.assign_create_scope(actor.role, bio, actor.tenant_id, actor.user_id)
+    DEFAULT_CATALOG_POLICY.assign_create_scope(
+        acting_role(actor), bio, actor.tenant_id, actor.user_id
+    )
     db.add(bio)
     try:
         # Flush inside the guard: a bogus preferred_unit_id / class_concept_id
@@ -1172,7 +1206,7 @@ async def update_biomarker(
     if bio is None:
         return None
     DEFAULT_CATALOG_POLICY.check_modify(
-        actor.role,
+        acting_role(actor),
         bio.scope,
         item_created_by=bio.created_by,
         actor_user_id=actor.user_id,
@@ -1182,6 +1216,11 @@ async def update_biomarker(
     new_allowed_states = data.allowed_states
 
     _raise_state_telemetry_guard(bio, data)
+    effective_code = data.code if "code" in data.model_fields_set else bio.code
+    effective_is_telemetry = (
+        data.is_telemetry if "is_telemetry" in data.model_fields_set else bio.is_telemetry
+    )
+    raise_cgm_telemetry_guard(effective_code, bio.slug, effective_is_telemetry)
 
     fields = data.model_dump(exclude_unset=True)
     sent_fields = data.model_fields_set

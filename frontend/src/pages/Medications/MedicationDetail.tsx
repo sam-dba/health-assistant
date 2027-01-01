@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
 import { 
   Pill, 
   ChevronLeft, 
@@ -57,12 +59,15 @@ import { isActiveMedication } from '../../utils/medicationStatus';
 import { sanitizeHtml } from '../../utils/sanitize';
 
 import { uiLocale } from '../../lib/dateFormats';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { DataTable, ScrollRegion } from '@neuronection/assistant-ui';
 function MedicationDetail() {
   const { t } = useTranslation();
   const { medicationId } = useParams();
   const navigate = useNavigate();
   const { currentPatient } = usePatientStore();
   const setCurrentMedicationId = useUIStore(state => state.setCurrentMedicationId);
+  const showConfirmation = useUIStore(state => state.showConfirmation);
   
   const [medication, setMedication] = useState<MedicationCatalogEntry | null>(null);
   const [usage, setUsage] = useState<MedicationUsage[]>([]);
@@ -71,6 +76,7 @@ function MedicationDetail() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'info' | 'prescription' | 'management'>('info');
   const tabsRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Auto-scroll when tab changes
   useTabScroll(tabsRef, activeTab);
@@ -93,6 +99,7 @@ function MedicationDetail() {
   // Edit state
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [discontinuing, setDiscontinuing] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
   const [formData, setFormData] = useState<Partial<MedicationCatalogEntry>>({});
   const [newSideEffect, setNewSideEffect] = useState('');
@@ -147,6 +154,32 @@ function MedicationDetail() {
     }
   };
 
+  const handleDiscontinueGlobally = () => {
+    if (!medicationId) return;
+    showConfirmation({
+      title: t('medications.discontinue_globally_confirm_title'),
+      message: t('medications.discontinue_globally_confirm_message'),
+      confirmLabel: t('medications.discontinue_globally'),
+      confirmVariant: 'danger',
+      onConfirm: async () => {
+        setDiscontinuing(true);
+        try {
+          const active = usage.filter((u) => {
+            const status = String(u.medication.status || '').toLowerCase();
+            return status === 'active' || status === 'on-hold' || status === 'intended' || status === 'draft';
+          });
+          await Promise.all(active.map((u) => updatePatientMedication(u.medication.id, { status: 'inactive' as any })));
+          toast.success(t('medications.discontinue_globally_success'));
+          await loadData();
+        } catch (err) {
+          toast.error(apiDetail(err) || t('medications.discontinue_globally_failed'));
+        } finally {
+          setDiscontinuing(false);
+        }
+      },
+    });
+  };
+
   const handleToggleEdit = () => {
     if (isEditing) {
       setFormData(medication || {});
@@ -174,7 +207,7 @@ function MedicationDetail() {
       }
     } catch (error) {
       console.error('Failed to link examination:', error);
-      alert('Failed to link examination');
+      toast.error(apiDetail(error) || t('medications.link_failed'));
     }
   };
 
@@ -187,7 +220,7 @@ function MedicationDetail() {
       setIsEditing(false);
     } catch (error) {
       console.error('Failed to update medication:', error);
-      alert(t('medications.failed_save'));
+      toast.error(apiDetail(error) || t('medications.failed_save'));
     } finally {
       setSubmitting(false);
     }
@@ -202,7 +235,7 @@ function MedicationDetail() {
       setFormData(updated);
     } catch (error) {
       console.error('Failed to reprocess medication:', error);
-      alert(t('common.error'));
+      toast.error(apiDetail(error) || t('common.error'));
     } finally {
       setReprocessing(false);
     }
@@ -229,12 +262,7 @@ function MedicationDetail() {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
-        <p className="text-gray-500 animate-pulse">{t('medications.loading_details')}</p>
-      </div>
-    );
+    return <LoadingState variant="section" message={t('medications.loading_details')} />;
   }
 
   if (!medication) {
@@ -252,13 +280,79 @@ function MedicationDetail() {
     );
   }
 
+  const medicationTabs: Array<{ id: 'info' | 'prescription' | 'management'; label: string; icon: any }> = [
+    { id: 'info', label: t('medications.general_info'), icon: Info },
+    ...(currentPatient ? [{ id: 'prescription' as const, label: t('medications.my_prescription'), icon: Calendar }] : []),
+    { id: 'management', label: t('medications.management'), icon: Users },
+  ];
+
+  const handleMedicationTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + medicationTabs.length) % medicationTabs.length;
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % medicationTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = medicationTabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const next = medicationTabs[nextIndex];
+    setActiveTab(next.id);
+    tabButtonRefs.current[nextIndex]?.focus();
+  };
+
+  const historyColumns = [
+    {
+      id: 'start_date',
+      header: t('medications.start_date'),
+      cell: (record: MedicationRecord) => (
+        <span className="whitespace-nowrap text-sm font-bold text-gray-900 dark:text-dark-text">
+          {record.start_date ? new Date(record.start_date).toLocaleDateString(uiLocale()) : 'N/A'}
+        </span>
+      ),
+    },
+    {
+      id: 'dosage',
+      header: t('medications.dosage'),
+      cell: (record: MedicationRecord) => (
+        <span className="whitespace-nowrap text-sm font-black text-blue-600 dark:text-blue-400">
+          {record.dosage || 'N/A'}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: t('medications.status'),
+      cell: (record: MedicationRecord) => (
+        <span className={`inline-flex px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter border ${
+          isActiveMedication(record.status) ? 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800' : 'bg-gray-50 text-gray-500 border-gray-100 dark:bg-dark-bg dark:text-dark-muted dark:border-dark-border'
+        }`}>
+          {record.status}
+        </span>
+      ),
+    },
+    {
+      id: 'indication',
+      header: t('medications.indication'),
+      cell: (record: MedicationRecord) => (
+        <span className="block min-w-0 break-words text-xs font-medium italic text-gray-500 dark:text-dark-muted">
+          {record.reason || t('medications.no_indications')}
+        </span>
+      ),
+    },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto pb-20">
+    <div className="w-full min-w-0 max-w-6xl mx-auto pb-20">
       <PageHeader
         title={medication.name}
         subtitle={
-          <div className="flex items-center space-x-2">
-            <p className="text-sm text-gray-500 dark:text-dark-muted font-medium">{t('medications.medication_id')}: {medication.id}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="min-w-0 break-all text-sm text-gray-500 dark:text-dark-muted font-medium">{t('medications.medication_id')}: {medication.id}</p>
             {medication.scope && medication.scope !== 'system' && (
               <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 rounded-sm text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800/30">
                 {t('medications.custom_resource')}
@@ -275,7 +369,7 @@ function MedicationDetail() {
 
       <StickyToolbar
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
             {activeTab === 'info' && (
               <>
                 {isEditing ? (
@@ -311,44 +405,47 @@ function MedicationDetail() {
       />
 
       {/* Tabs */}
-      <div ref={tabsRef} className="flex items-center space-x-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-2xl w-fit mb-8 border border-gray-200 dark:border-dark-border scroll-mt-32">
-        <button 
-          onClick={() => setActiveTab('info')}
-          className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'info' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
-        >
-          <Info className="w-4 h-4" />
-          <span>{t('medications.general_info')}</span>
-        </button>
-        
-        {currentPatient && (
-          <button 
-            onClick={() => setActiveTab('prescription')}
-            className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'prescription' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
-          >
-            <Calendar className="w-4 h-4" />
-            <span>{t('medications.my_prescription')}</span>
-          </button>
-        )}
+      <ScrollRegion
+        label={t('a11y.medication_tabs')}
+        className="mb-8 max-w-full rounded-2xl"
+      >
+        <div ref={tabsRef} role="tablist" aria-label={t('a11y.medication_tabs')} className="flex w-full flex-wrap items-center gap-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-2xl sm:w-fit max-w-full border border-gray-200 dark:border-dark-border scroll-mt-32">
+          {medicationTabs.map((tab, index) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => { tabButtonRefs.current[index] = el; }}
+                type="button"
+                role="tab"
+                id={`medication-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls="medication-tabpanel"
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => handleMedicationTabKeyDown(event, index)}
+                className={`flex min-h-6 shrink-0 items-center space-x-2 px-4 py-2.5 sm:px-6 rounded-xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap ${selected ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-gray-600 hover:text-gray-900 dark:text-dark-muted dark:hover:text-dark-text'}`}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollRegion>
 
-        <button 
-          onClick={() => setActiveTab('management')}
-          className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'management' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
-        >
-          <Users className="w-4 h-4" />
-          <span>{t('medications.management')}</span>
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 gap-8">
+      <div id="medication-tabpanel" role="tabpanel" aria-labelledby={`medication-tab-${activeTab}`} className="min-w-0">
+      <div className="grid grid-cols-1 gap-8 min-w-0">
         {/* INFO TAB */}
         {activeTab === 'info' && (
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 animate-in fade-in duration-500">
-            <div className="xl:col-span-2 space-y-6">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 animate-in fade-in duration-500 min-w-0">
+            <div className="min-w-0 xl:col-span-2 space-y-6">
               <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-8 shadow-xs">
-                <h3 className="text-lg font-black text-brand-navy dark:text-dark-text mb-6 flex items-center uppercase tracking-tight">
+                <h2 className="text-lg font-black text-brand-navy dark:text-dark-text mb-6 flex items-center uppercase tracking-tight">
                   <Info className="w-5 h-5 mr-3 text-blue-500" />
                   {t('medications.description')}
-                </h3>
+                </h2>
                 <div className="prose dark:prose-invert max-w-none">
                   {isEditing ? (
                     <RichTextEditor value={formData.description || ''} onChange={(val) => setFormData({...formData, description: val})} placeholder={t('medications.description_placeholder')} minHeight="300px" />
@@ -367,10 +464,10 @@ function MedicationDetail() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-12">
                   <div className="space-y-4">
-                    <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center px-1">
+                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center px-1">
                       <Stethoscope className="w-3.5 h-3.5 mr-2 text-emerald-500" />
                       {t('medications.indications')}
-                    </h4>
+                    </h3>
                     <div className="p-6 bg-emerald-50/30 dark:bg-emerald-900/10 border border-emerald-100/50 dark:border-emerald-900/30 rounded-3xl">
                       {isEditing ? (
                         <textarea className="w-full bg-transparent border-none outline-hidden text-sm text-emerald-800 dark:text-emerald-300 resize-none h-32" value={formData.indications || ''} onChange={e => setFormData({...formData, indications: e.target.value})} placeholder={t('medications.indications_placeholder')} />
@@ -381,10 +478,10 @@ function MedicationDetail() {
                   </div>
 
                   <div className="space-y-4">
-                    <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center px-1">
+                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] flex items-center px-1">
                       <AlertTriangle className="w-3.5 h-3.5 mr-2 text-amber-500" />
                       {t('medications.contraindications')}
-                    </h4>
+                    </h3>
                     <div className="p-6 bg-amber-50/30 dark:bg-amber-900/10 border border-amber-100/50 dark:border-amber-900/30 rounded-3xl">
                       {isEditing ? (
                         <textarea className="w-full bg-transparent border-none outline-hidden text-sm text-amber-800 dark:text-amber-300 resize-none h-32" value={formData.contraindications || ''} onChange={e => setFormData({...formData, contraindications: e.target.value})} placeholder={t('medications.contraindications_placeholder')} />
@@ -397,12 +494,12 @@ function MedicationDetail() {
               </div>
             </div>
 
-            <div className="space-y-8">
-               <div className="bg-white dark:bg-dark-surface rounded-4xl p-8 border border-gray-100 dark:border-dark-border shadow-xs">
-                  <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6 flex items-center">
+            <div className="min-w-0 space-y-8">
+               <div className="min-w-0 bg-white dark:bg-dark-surface rounded-4xl p-4 sm:p-6 lg:p-8 border border-gray-100 dark:border-dark-border shadow-xs">
+                  <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6 flex items-center">
                     <Users className="w-4 h-4 mr-2 text-rose-500" />
                     {t('medications.known_side_effects')}
-                  </h4>
+                  </h3>
                   <div className="space-y-4">
                     <div className="flex flex-wrap gap-2">
                       {(isEditing ? formData.side_effects : medication.side_effects)?.map((effect, idx) => (
@@ -424,10 +521,10 @@ function MedicationDetail() {
                </div>
 
                <div className="bg-blue-50/50 dark:bg-blue-900/10 rounded-4xl p-8 border border-blue-100/50 dark:border-blue-900/20">
-                  <h4 className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center">
+                  <h3 className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center">
                     <Clock className="w-4 h-4 mr-2" />
                     {t('medications.dosage_info')}
-                  </h4>
+                  </h3>
                   <div className="prose prose-sm dark:prose-invert">
                     {isEditing ? (
                       <textarea className="w-full bg-white dark:bg-dark-surface border border-blue-200 dark:border-blue-800 rounded-xl p-4 text-xs resize-none h-32" value={formData.dosage_info || ''} onChange={e => setFormData({...formData, dosage_info: e.target.value})} placeholder={t('medications.dosage_placeholder')} />
@@ -442,12 +539,12 @@ function MedicationDetail() {
 
         {/* PRESCRIPTION TAB */}
         {activeTab === 'prescription' && (
-          <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+          <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500 min-w-0">
             {patientRecords.length === 0 ? (
                <div className="py-20 text-center bg-gray-50 dark:bg-dark-bg/30 rounded-[3rem] border-4 border-dashed border-gray-100 dark:border-dark-border">
                   <Bell className="w-16 h-16 text-gray-200 mx-auto mb-6" />
-                  <h4 className="text-lg font-bold text-gray-500">{t('medications.no_active_prescription')}</h4>
-                  <p className="text-gray-400 text-sm mt-2">{t('medications.add_to_your_records_desc')}</p>
+                  <h2 className="text-lg font-bold text-gray-500">{t('medications.no_active_prescription')}</h2>
+                  <p className="text-gray-600 dark:text-dark-muted text-sm mt-2">{t('medications.add_to_your_records_desc')}</p>
                   <button 
                     onClick={() => navigate(`/patients/${currentPatient?.id}`)}
                     className="mt-6 px-8 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200/50"
@@ -457,14 +554,14 @@ function MedicationDetail() {
                </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-                  <div className="xl:col-span-2 space-y-6">
-                    <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] px-1">{t('medications.calendar.schedule_for')} {medication.name}</h3>
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 min-w-0">
+                  <div className="min-w-0 xl:col-span-2 space-y-6">
+                    <h2 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] px-1">{t('medications.calendar.schedule_for')} {medication.name}</h2>
                     <UniversalCalendar events={staticCalendarEvents} defaultView="classic" />
                   </div>
 
                   <div className="space-y-6">
-                    <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] px-1">{t('medications.active_prescription')}</h3>
+                    <h2 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] px-1">{t('medications.active_prescription')}</h2>
                     {patientRecords.filter(r => r.status?.toLowerCase() === 'active').map(record => (
                       <div key={record.id} className="bg-white dark:bg-dark-surface rounded-4xl border border-gray-100 dark:border-dark-border p-8 shadow-xs">
                         <div className="flex items-center justify-between mb-8">
@@ -497,10 +594,10 @@ function MedicationDetail() {
                     ))}
 
                     <div className="bg-indigo-50/50 dark:bg-indigo-900/10 rounded-4xl p-8 border border-indigo-100/50 dark:border-indigo-900/20">
-                      <h4 className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em] mb-6 flex items-center">
+                      <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em] mb-6 flex items-center">
                         <Activity className="w-4 h-4 mr-2" />
                         {t('medications.related_examinations')}
-                      </h4>
+                      </h3>
                       <div className="space-y-4">
                         {patientRecords.map(record => (
                           <div
@@ -542,41 +639,35 @@ function MedicationDetail() {
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-8">
-                  <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] mb-8">{t('medications.medication_history')}</h3>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-50 dark:divide-dark-border">
-                       <thead>
-                         <tr>
-                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medications.start_date')}</th>
-                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medications.dosage')}</th>
-                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medications.status')}</th>
-                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medications.indication')}</th>
-                         </tr>
-                       </thead>
-                       <tbody className="divide-y divide-gray-50 dark:divide-dark-border">
-                          {patientRecords.map(record => (
-                            <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-dark-bg transition-colors">
-                               <td className="px-6 py-5 whitespace-nowrap text-sm font-bold text-gray-900 dark:text-dark-text">
-                                 {record.start_date ? new Date(record.start_date).toLocaleDateString(uiLocale()) : 'N/A'}
-                               </td>
-                               <td className="px-6 py-5 whitespace-nowrap text-sm font-black text-blue-600">
-                                 {record.dosage || 'N/A'}
-                               </td>
-                               <td className="px-6 py-5 whitespace-nowrap">
-                                  <span className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter border ${
-                                    isActiveMedication(record.status) ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-gray-50 text-gray-500 border-gray-100'
-                                  }`}>
-                                    {record.status}
-                                  </span>
-                               </td>
-                               <td className="px-6 py-5 text-xs text-gray-500 dark:text-dark-muted font-medium italic">
-                                 {record.reason || 'No indication recorded'}
-                               </td>
-                            </tr>
-                          ))}
-                       </tbody>
-                    </table>
+                <div className="min-w-0 bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-4 sm:p-6 lg:p-8">
+                  <h2 className="text-xs font-black text-gray-400 dark:text-dark-muted uppercase tracking-[0.3em] mb-8">{t('medications.medication_history')}</h2>
+                  <div className="min-w-0 max-w-full">
+                    <DataTable<MedicationRecord>
+                      columns={historyColumns}
+                      rows={patientRecords}
+                      rowKey={(record) => record.id}
+                      density="compact"
+                      stickyHeader
+                      mobileBreakpoint="md"
+                      labels={{ region: t('a11y.medication_history'), retry: t('common.retry') }}
+                      emptyNode={
+                        <p className="px-4 py-8 text-center text-sm text-muted-fg">{t('medications.no_active_prescription')}</p>
+                      }
+                      mobileCard={(record) => (
+                        <div className="min-w-0 space-y-1.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter border ${
+                              isActiveMedication(record.status) ? 'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800' : 'bg-gray-50 text-gray-500 border-gray-100 dark:bg-dark-bg dark:text-dark-muted dark:border-dark-border'
+                            }`}>
+                              {record.status}
+                            </span>
+                            <span><span className="font-bold text-gray-900 dark:text-dark-text">{t('medications.dosage')}:</span>{' '}<span className="font-black text-blue-600 dark:text-blue-400">{record.dosage || 'N/A'}</span></span>
+                          </div>
+                          <p><span className="font-bold text-gray-900 dark:text-dark-text">{t('medications.start_date')}:</span> {record.start_date ? new Date(record.start_date).toLocaleDateString(uiLocale()) : 'N/A'}</p>
+                          <p className="break-words"><span className="font-bold text-gray-900 dark:text-dark-text">{t('medications.indication')}:</span> {record.reason || t('medications.no_indications')}</p>
+                        </div>
+                      )}
+                    />
                   </div>
                 </div>
               </>
@@ -590,10 +681,10 @@ function MedicationDetail() {
             <div className="xl:col-span-2 space-y-6">
                <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border overflow-hidden shadow-xs">
                   <div className="p-8 border-b border-gray-50 dark:border-dark-border flex items-center justify-between">
-                    <h3 className="text-lg font-black text-brand-navy dark:text-dark-text uppercase tracking-tight flex items-center">
+                    <h2 className="text-lg font-black text-brand-navy dark:text-dark-text uppercase tracking-tight flex items-center">
                       <Users className="w-5 h-5 mr-3 text-purple-500" />
                       {t('medications.patient_usage')}
-                    </h3>
+                    </h2>
                     <div className="px-4 py-1.5 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 rounded-xl text-xs font-black uppercase tracking-widest border border-purple-100 dark:border-purple-800/30">
                        {usage.length} {t('medications.active_patients')}
                     </div>
@@ -641,24 +732,30 @@ function MedicationDetail() {
                </div>
             </div>
 
-            <div className="space-y-6">
+            <div className="min-w-0 space-y-6">
                <MedicationReminders medicationId={medicationId!} medicationName={medication.name} />
                
                <div className="bg-rose-50/50 dark:bg-rose-900/10 rounded-4xl p-8 border border-rose-100/50 dark:border-rose-900/20">
-                  <h4 className="text-[10px] font-black text-rose-600 uppercase tracking-[0.2em] mb-6 flex items-center">
+                  <h3 className="text-[10px] font-black text-rose-600 uppercase tracking-[0.2em] mb-6 flex items-center">
                     <Trash2 className="w-4 h-4 mr-2" />
                     {t('medications.administrative_actions')}
-                  </h4>
+                  </h3>
                   <p className="text-xs text-rose-700 dark:text-rose-300 font-medium mb-6 leading-relaxed">
                     {t('medications.management_actions_desc')}
                   </p>
-                  <button className="w-full py-3 bg-white dark:bg-dark-surface border border-rose-200 dark:border-rose-800 text-rose-600 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-rose-600 hover:text-white transition-all shadow-xs">
-                    {t('medications.discontinue_globally')}
+                  <button
+                    type="button"
+                    onClick={handleDiscontinueGlobally}
+                    disabled={discontinuing}
+                    className="w-full py-3 bg-white dark:bg-dark-surface border border-rose-200 dark:border-rose-800 text-rose-600 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-rose-600 hover:text-white transition-all shadow-xs disabled:opacity-60"
+                  >
+                    {discontinuing ? t('common.saving') : t('medications.discontinue_globally')}
                   </button>
                </div>
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

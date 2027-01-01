@@ -27,12 +27,12 @@ interface SetupStatus {
  * React ("Objects are not valid as a React child"). Our own HTTPException
  * raises return `detail` as a plain string. Handle both.
  */
-function normalizeDetail(detail: unknown): string {
+function normalizeDetail(detail: unknown, t: (key: string) => string): string {
   if (typeof detail === 'string' && detail.trim()) return detail;
   if (Array.isArray(detail) && detail.length) {
     return detail
       .map((e: any) => {
-        const msg = e?.msg || 'invalid value';
+        const msg = e?.msg || t('auth.setup_invalid_value');
         const field =
           Array.isArray(e?.loc) && e.loc.length > 1
             ? e.loc[e.loc.length - 1]
@@ -41,7 +41,7 @@ function normalizeDetail(detail: unknown): string {
       })
       .join('; ');
   }
-  return 'Setup failed. Check your details and try again.';
+  return t('auth.setup_failed_generic');
 }
 
 /**
@@ -145,9 +145,10 @@ function Setup({ onSignedIn, onAlreadyInitialized, embedded = false }: SetupProp
 
       if (response.status < 400) {
         // §10: setup set the cookie triple; body tokens ignored (§9 clients
-        // only).
+        // only). Continue straight into the guided setup wizard so the new
+        // SYSTEM_ADMIN sees the catalog step and remaining onboarding steps.
         login();
-        navigate('/dashboard', { replace: true });
+        navigate('/setup/wizard', { replace: true });
         onSignedIn?.();
       } else {
         setError(t('auth.setup_no_session'));
@@ -165,7 +166,7 @@ function Setup({ onSignedIn, onAlreadyInitialized, embedded = false }: SetupProp
         }
         return;
       }
-      setError(normalizeDetail(detail));
+      setError(normalizeDetail(detail, t));
     } finally {
       setLoading(false);
     }
@@ -200,7 +201,7 @@ function Setup({ onSignedIn, onAlreadyInitialized, embedded = false }: SetupProp
     >
       <div className="w-full bg-white dark:bg-dark-surface rounded-lg shadow-md p-8">
         <div className="text-center mb-8">
-          <img src={theme === 'dark' ? '/icon.svg' : '/icon-light.svg'} className="w-16 h-16 mx-auto mb-4" alt={t('auth.setup_logo_alt')} />
+          <img src="/icon.png" className="w-16 h-16 mx-auto mb-4" alt={t('auth.setup_logo_alt')} />
           <h1 className="text-3xl font-bold text-blue-600">Health Assistant</h1>
           <p className="text-gray-600 dark:text-dark-muted mt-2">
             {t('auth.setup_welcome')}
@@ -285,7 +286,7 @@ function Setup({ onSignedIn, onAlreadyInitialized, embedded = false }: SetupProp
               placeholder="••••••••"
             />
             {confirmPassword && !passwordsMatch && (
-              <p className="mt-1 text-xs text-red-500">{t('auth.setup_passwords_mismatch')}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-red-400">{t('auth.setup_passwords_mismatch')}</p>
             )}
           </div>
 
@@ -303,7 +304,7 @@ function Setup({ onSignedIn, onAlreadyInitialized, embedded = false }: SetupProp
                 className="w-full px-4 py-2 border border-gray-300 dark:border-dark-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-dark-border dark:text-dark-text font-mono"
                 placeholder="xxxx-xxxx"
               />
-              <p className="mt-1 text-xs text-gray-500 dark:text-dark-muted">
+              <p className="mt-1 text-xs text-muted-fg dark:text-dark-muted">
                 {tokenMode === 'env' && (
                   <>
                     {t('auth.setup_token_env_before')}<code>?token=…</code>{t('auth.setup_token_env_after')}

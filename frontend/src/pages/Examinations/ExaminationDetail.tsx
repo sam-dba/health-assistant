@@ -1,13 +1,14 @@
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useEffect, useState, useRef, useMemo, type KeyboardEvent } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { DataTable, ScrollRegion } from '@neuronection/assistant-ui';
 import { getExaminationDocuments, getExamination, updateExamination, getExaminationCategories, createExaminationCategory, deleteExamination, extractExamination, getExaminationStatus } from '../../services/examinationService';
 import { TaskProgressIndicator } from '../../components/ui/TaskProgressIndicator';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { LoadingState } from '../../components/ui/LoadingState';
+import { FormattedText } from '../../components/ui/FormattedText';
 import { uploadDocument, getDocumentDownloadUrl, updateDocument } from '../../services/documentService';
 import { offlineService } from '../../services/offlineService';
 import { RichTextEditor } from '../../components/ui/RichTextEditor';
-import ReactMarkdown from 'react-markdown';
 import { ActiveTaskBadge } from '../../components/ui/ActiveTaskBadge';
 import { 
   Edit2, Check, X, Trash2, LayoutGrid, List, Table as TableIcon,
@@ -31,6 +32,7 @@ import { OrganizationSelector } from '../../components/ui/OrganizationSelector';
 import { CategorySelector } from '../../components/ui/CategorySelector';
 import { listOrganizations, createOrganization, Organization } from '../../services/organizationService';
 import { BiomarkerList } from '../../components/biomarkers/BiomarkerList';
+import { ExtractionStatusLine } from '../../components/examinations/ExtractionStatusLine';
 
 // Import visualizers
 import { AuthenticatedThumbnail } from '../../components/ui/AuthenticatedThumbnail';
@@ -48,7 +50,12 @@ import { useTranslation } from 'react-i18next';
 import { isMobileDevice } from '../../utils/deviceUtils';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StickyToolbar } from '../../components/ui/StickyToolbar';
+import { PatientContextBanner } from '../../components/shared/PatientContextBanner';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { diagnosisChipClass } from '../../utils/diagnosisChips';
+import { formatDoctorName } from '../../utils/doctorName';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
 
 const ExaminationDetail = () => {
   const { t } = useTranslation();
@@ -68,6 +75,13 @@ const ExaminationDetail = () => {
   const [uploading, setUploading] = useState(false);
   const [activeMainTab, setActiveMainTab] = useState<'overview' | 'biomarkers' | 'imaging' | 'documents'>((activeTab as any) || 'overview');
   const tabsRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const mainTabs = [
+    { id: 'overview', label: t('examination_detail.tabs.overview'), icon: ClipboardList },
+    { id: 'biomarkers', label: t('examination_detail.tabs.biomarkers'), icon: FlaskConical },
+    { id: 'imaging', label: t('examination_detail.tabs.imaging'), icon: ImageIcon },
+    { id: 'documents', label: t('examination_detail.tabs.repository'), icon: FileText },
+  ] as const;
 
   // Auto-scroll when tab changes
   useTabScroll(tabsRef, activeMainTab);
@@ -84,6 +98,25 @@ const ExaminationDetail = () => {
     // Keep search params (like highlight) when switching tabs if they exist
     const search = location.search;
     navigate(`/examinations/${examinationId}/${tab}${search}`, { replace: true });
+  };
+
+  const handleMainTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number;
+    if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + mainTabs.length) % mainTabs.length;
+    } else if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % mainTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = mainTabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = mainTabs[nextIndex].id;
+    handleTabChange(nextTab);
+    tabRefs.current[nextIndex]?.focus();
   };
   const [docViewMode, setDocViewMode] = useState<'list' | 'grid'>('list');
   const [expandedErrorId, setExpandedErrorId] = useState<string | null>(null);
@@ -495,7 +528,7 @@ const ExaminationDetail = () => {
           await deleteObservation(observationId);
           fetchData(false);
         } catch (error) {
-          console.error("Failed to delete biomarker", error);
+          toast.error(apiDetail(error) || t('biomarkers.delete_failed'));
         }
       }
     });
@@ -508,7 +541,7 @@ const ExaminationDetail = () => {
       setSelectedDoctorIds(prev => [...new Set([...prev, newDoc.id])]);
     } catch (err) {
       console.error("Failed to create doctor", err);
-      alert(t('examination_detail.header.failed_add_doctor'));
+      toast.error(apiDetail(err) || t('examination_detail.header.failed_add_doctor'));
     }
   };
 
@@ -519,7 +552,7 @@ const ExaminationDetail = () => {
       setSelectedOrganizationId(newOrg.id);
     } catch (err) {
       console.error("Failed to create organization", err);
-      alert(t('organizations.failed_save'));
+      toast.error(apiDetail(err) || t('organizations.failed_save'));
     }
   };
 
@@ -530,7 +563,7 @@ const ExaminationDetail = () => {
       setTempCategory(newCat.name);
     } catch (err) {
       console.error("Failed to create category", err);
-      alert("Failed to create category");
+      toast.error(apiDetail(err) || t('examination_detail.header.failed_add_category', { defaultValue: 'Failed to create category' }));
     }
   };
 
@@ -546,7 +579,7 @@ const ExaminationDetail = () => {
           await deleteExamination(examinationId!);
           navigate('/examinations');
         } catch (error) {
-          console.error("Failed to delete examination", error);
+          toast.error(apiDetail(error) || t('examinations.delete_failed'));
         }
       }
     });
@@ -650,22 +683,140 @@ const ExaminationDetail = () => {
     }
   };
 
+  const visibleDocuments = documents.filter(d => d.filename.toLowerCase().includes(searchTerm.toLowerCase()));
+
+  const documentErrorCell = (doc: any) => (
+    <div className="flex min-w-0 flex-col w-32">
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
+           doc.status === 'completed' ? 'bg-green-50 text-green-700 border border-green-100' :
+           doc.status === 'failed' ? 'bg-red-50 text-red-700 border border-red-100' :
+           'bg-yellow-50 text-yellow-700 border border-yellow-100 animate-pulse'
+        }`}>
+           {doc.status}
+        </span>
+        {doc.status === 'processing' && doc.progress !== undefined && (
+          <span className="text-[9px] font-bold text-yellow-700 dark:text-yellow-400 uppercase">
+            {doc.progress}%
+          </span>
+        )}
+      </div>
+
+      {doc.status === 'processing' && (
+        <div className="w-full h-1 bg-yellow-100 dark:bg-yellow-900/30 rounded-full overflow-hidden">
+          <div 
+            className="h-full bg-yellow-500 transition-all duration-500"
+            style={{ width: `${doc.progress || 0}%` }}
+          />
+        </div>
+      )}
+
+      {doc.error_message && (
+        <div className="mt-1 min-w-0">
+          <span className={`text-[9px] text-red-700 dark:text-red-400 font-bold leading-snug cursor-pointer whitespace-normal block min-h-6 ${expandedErrorId === doc.id ? '' : 'line-clamp-2 max-w-[150px]'}`}
+                onClick={(e) => { e.stopPropagation(); setExpandedErrorId(expandedErrorId === doc.id ? null : doc.id); }}>
+            {doc.error_message}
+          </span>
+          {expandedErrorId !== doc.id && doc.error_message.length > 50 && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedErrorId(doc.id); }} className="min-h-6 text-[8px] font-black uppercase text-red-700 dark:text-red-400 hover:text-red-600 mt-0.5">{t('common.show_more')}</button>
+          )}
+          {expandedErrorId === doc.id && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedErrorId(null); }} className="min-h-6 text-[8px] font-black uppercase text-red-700 dark:text-red-400 hover:text-red-600 mt-0.5">{t('common.show_less')}</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const documentIncludeToggle = (doc: any) => (
+    <button
+       type="button"
+       onClick={() => handleToggleInclusion(doc.id, doc.include_in_extraction)}
+       aria-pressed={doc.include_in_extraction}
+       title={doc.include_in_extraction ? 'AI extraction enabled — click to disable' : 'AI extraction disabled — click to enable'}
+       className={`flex min-h-6 items-center gap-1 px-2 py-1.5 rounded-lg transition-all border ${
+          doc.include_in_extraction
+             ? 'bg-indigo-500/10 border-indigo-500/30 shadow-xs hover:bg-indigo-500/20'
+             : 'bg-gray-500/5 border-transparent hover:bg-gray-500/10 hover:border-gray-300/30'
+       }`}
+    >
+       <Sparkles className={`w-3 h-3 shrink-0 transition-colors ${doc.include_in_extraction ? 'text-indigo-600' : 'text-muted-fg'}`} />
+       <span className={`text-[9px] font-black uppercase tracking-tighter transition-colors ${
+          doc.include_in_extraction
+             ? 'bg-linear-to-r from-indigo-600 via-purple-500 to-indigo-600 dark:from-indigo-400 dark:via-purple-400 dark:to-indigo-400 bg-clip-text text-transparent'
+             : 'text-muted-fg'
+       }`}>
+          {doc.include_in_extraction ? t('examination_detail.repository.ai_extract', 'AI Extract') : t('examination_detail.repository.ai_off', 'AI Off')}
+       </span>
+    </button>
+  );
+
+  const documentActions = (doc: any) => (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <button onClick={(e) => handleDownload(e, doc.id, doc.filename)} className="inline-flex min-h-6 min-w-6 items-center justify-center p-2 hover:bg-gray-100 rounded-xl transition-colors text-muted-fg" title={t('common.download')}><Download className="w-4 h-4" /></button>
+      <Link to={`/documents/${doc.id}`} className="inline-flex min-h-6 items-center px-4 py-2 bg-gray-50 dark:bg-dark-bg text-[10px] font-black text-muted-fg uppercase rounded-xl hover:bg-gray-900 hover:text-white transition-all">{t('examination_detail.repository.analyze')}</Link>
+    </div>
+  );
+
+  const documentColumns = [
+    {
+      id: 'document',
+      header: t('examination_detail.repository.table.document'),
+      cell: (doc: any) => (
+        <div className="flex min-w-0 items-center space-x-4 cursor-pointer" onClick={() => openViewer(doc)}>
+          <div className={`p-2.5 shrink-0 rounded-xl border border-gray-100 dark:border-dark-border ${doc.filename.match(/\.pdf$/i) ? 'bg-red-50 dark:bg-red-900/20' : 'bg-blue-50 dark:bg-blue-900/20'}`}>
+            {doc.filename.match(/\.pdf$/i) ? <FileText className="w-5 h-5 text-red-700 dark:text-red-400" /> : <ImageIcon className="w-5 h-5 text-blue-600" />}
+          </div>
+          <span className="min-w-0 break-words text-sm font-black text-gray-900 dark:text-dark-text group-hover:text-blue-600 transition-colors">{doc.filename}</span>
+        </div>
+      ),
+    },
+    {
+      id: 'included',
+      header: t('examination_detail.repository.table.included'),
+      cell: (doc: any) => documentIncludeToggle(doc),
+    },
+    {
+      id: 'context',
+      header: t('examination_detail.repository.table.clinical_context'),
+      cell: (doc: any) => (
+        <span className="block min-w-0 break-words text-xs font-black uppercase tracking-tighter text-muted-fg dark:text-dark-muted">
+          {doc.entities?.document_category || t('examination_detail.repository.general_report')}
+        </span>
+      ),
+    },
+    {
+      id: 'extraction',
+      header: t('examination_detail.repository.table.extraction'),
+      cell: (doc: any) => documentErrorCell(doc),
+    },
+    {
+      id: 'actions',
+      header: t('examination_detail.repository.table.actions'),
+      align: 'end' as const,
+      sticky: 'right' as const,
+      cell: (doc: any) => documentActions(doc),
+    },
+  ];
+
   if (loading) {
     return <LoadingState variant="section" showText={true} message={t('examination_detail.loading')} />;
   }
 
   return (
-    <div className="max-w-7xl mx-auto pb-20">
+    <div className="w-full min-w-0 max-w-7xl mx-auto pb-20">
+      <PatientContextBanner recordPatientId={examination?.patient_id} />
+
       {/* Offline Data Banner */}
       {isFromCache && (
         <div className="mb-6 flex items-center justify-between px-6 py-3 bg-amber-50 border border-amber-200 rounded-2xl animate-in slide-in-from-top-4 duration-500">
            <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-100 rounded-xl text-amber-600">
+              <div className="p-2 bg-amber-100 rounded-xl text-amber-700">
                  <CloudLightning className="w-5 h-5" />
               </div>
               <div>
                  <p className="text-sm font-bold text-amber-900">{t('examination_detail.offline_banner.title')}</p>
-                 <p className="text-xs text-amber-700">{t('examination_detail.offline_banner.subtitle')}</p>
+                 <p className="text-xs text-amber-700 dark:text-amber-700">{t('examination_detail.offline_banner.subtitle')}</p>
               </div>
            </div>
         </div>
@@ -674,26 +825,26 @@ const ExaminationDetail = () => {
       <PageHeader
         title={examination?.category || t('examination_detail.header.general_examination')}
         subtitle={
-          <div className="flex flex-col space-y-1">
-            <span className="font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest text-xs">
+          <div className="flex min-w-0 flex-col space-y-1">
+            <span className="break-words font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest text-xs">
               {new Date(examination?.examination_date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="flex -space-x-1.5 mr-1">
                 {examination?.doctors?.map((d: any) => (
-                  <div key={d.id} className="w-6 h-6 rounded-full border border-white dark:border-dark-bg bg-blue-100 flex items-center justify-center text-[8px] font-black text-blue-600 uppercase" title={`${t('doctors.dr')} ${d.name}`}>
+                  <div key={d.id} className="w-6 h-6 rounded-full border border-white dark:border-dark-bg bg-blue-100 flex items-center justify-center text-[8px] font-black text-blue-600 uppercase" title={formatDoctorName(d.name, t('doctors.dr'))}>
                     {d.name.substring(0, 2)}
                   </div>
                 ))}
               </div>
-              <p className="text-xs font-medium text-gray-500 dark:text-dark-muted">
-                {examination?.doctors?.length > 0 ? `${t('doctors.dr')} ${examination.doctors.map((d: any) => d.name).join(', ')}` : t('examinations.no_doctor_assigned')}
+              <p className="min-w-0 break-words text-xs font-medium text-muted-fg dark:text-dark-muted">
+                {examination?.doctors?.length > 0 ? examination.doctors.map((d: any) => formatDoctorName(d.name, t('doctors.dr'))).join(', ') : t('examinations.no_doctor_assigned')}
               </p>
             </div>
             {examination?.organization && (
-              <div className="flex items-center space-x-1.5 text-blue-600 dark:text-blue-400">
-                <Building2 className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-black uppercase tracking-widest">{examination.organization.name}</span>
+              <div className="flex min-w-0 items-center space-x-1.5 text-blue-600 dark:text-blue-400">
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="break-words text-[10px] font-black uppercase tracking-widest">{examination.organization.name}</span>
               </div>
             )}
           </div>
@@ -705,14 +856,16 @@ const ExaminationDetail = () => {
         showBackButton={true}
       />
 
+      <ExtractionStatusLine status={examination?.extraction_status} />
+
       <StickyToolbar
         actions={
-          <div className="flex flex-col md:flex-row items-end md:items-center justify-between gap-4 w-full">
+          <div className="flex min-w-0 w-full flex-col md:flex-row flex-wrap items-end md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               {!isGlobalEditing && (
                 <>
-                  <input type="file" multiple ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept=".pdf,.jpg,.jpeg,.png,.docx,.txt,.dcm" id="add-doc-input" />
-                  <input type="file" ref={cameraInputRef} onChange={handleFileUpload} className="hidden" accept="image/*" capture="environment" id="camera-doc-input" />
+                  <input type="file" multiple ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept=".pdf,.jpg,.jpeg,.png,.docx,.txt,.dcm" id="add-doc-input" aria-label={t('examination_detail.header.upload_results')} />
+                  <input type="file" ref={cameraInputRef} onChange={handleFileUpload} className="hidden" accept="image/*" capture="environment" id="camera-doc-input" aria-label={t('examination_detail.header.take_photo')} />
 
                   <ExaminationAIActions examinationId={examinationId!} />
 
@@ -727,7 +880,7 @@ const ExaminationDetail = () => {
                       <ChevronDown className={`w-4 h-4 transition-transform ${isActionsDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {isActionsDropdownOpen && (
-                      <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-110 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                      <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-[var(--ha-z-dropdown)] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                         {/* Add Results */}
                         <div className="p-2">
                           <button
@@ -735,10 +888,10 @@ const ExaminationDetail = () => {
                             disabled={uploading}
                             className="w-full flex items-center space-x-3 p-3 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-colors text-left group"
                           >
-                            <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors"><Plus className="w-4 h-4" /></div>
+                            <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 dark:text-blue-400 group-hover:bg-blue-700 group-hover:text-white transition-colors"><Plus className="w-4 h-4" /></div>
                             <div>
                               <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase">{t('examination_detail.header.upload_results')}</p>
-                              <p className="text-[10px] text-gray-400 font-medium">{uploading ? t('examination_detail.header.processing') : t('examination_detail.header.upload_results_desc', 'Upload documents for this examination')}</p>
+                              <p className="text-[10px] text-muted-fg font-medium">{uploading ? t('examination_detail.header.processing') : t('examination_detail.header.upload_results_desc', 'Upload documents for this examination')}</p>
                             </div>
                           </button>
                           {isMobileDevice() && (
@@ -747,10 +900,10 @@ const ExaminationDetail = () => {
                               disabled={uploading}
                               className="w-full flex items-center space-x-3 p-3 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-colors text-left group"
                             >
-                              <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><Camera className="w-4 h-4" /></div>
+                              <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><Camera className="w-4 h-4" /></div>
                               <div>
                                 <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase">{t('examination_detail.header.take_photo', 'Take Photo')}</p>
-                                <p className="text-[10px] text-gray-400 font-medium">{t('examination_detail.header.take_photo_desc', 'Capture a photo with the camera')}</p>
+                                <p className="text-[10px] text-muted-fg font-medium">{t('examination_detail.header.take_photo_desc', 'Capture a photo with the camera')}</p>
                               </div>
                             </button>
                           )}
@@ -759,33 +912,33 @@ const ExaminationDetail = () => {
                         {/* AI Analysis Section */}
                         <div className="border-t border-gray-50 dark:border-dark-border">
                           <div className="px-4 pt-3 pb-1">
-                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.header.select_extraction_mode')}</p>
+                            <p className="text-[10px] font-black text-muted-fg uppercase tracking-widest">{t('examination_detail.header.select_extraction_mode')}</p>
                           </div>
                           <div className="p-2">
                             <button
                               onClick={() => handleRunAnalysis('full')}
                               className="w-full flex items-center space-x-3 p-3 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-colors text-left group"
                             >
-                              <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><Cpu className="w-4 h-4" /></div>
+                              <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-colors"><Cpu className="w-4 h-4" /></div>
                               <div className="flex-1">
                                 <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase flex items-center gap-2">
                                   {t('examination_detail.header.full_reconstruction')}
                                   <ActiveTaskBadge workflow="full_reconstruction" className="ml-1" />
                                 </p>
-                                <p className="text-[10px] text-gray-400 font-medium">{t('examination_detail.header.full_reconstruction_desc')}</p>
+                                <p className="text-[10px] text-muted-fg font-medium">{t('examination_detail.header.full_reconstruction_desc')}</p>
                               </div>
                             </button>
                             <button
                               onClick={() => handleRunAnalysis('extract_only')}
                               className="w-full flex items-center space-x-3 p-3 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-colors text-left group"
                             >
-                              <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors"><FlaskConical className="w-4 h-4" /></div>
+                              <div className="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 dark:text-blue-400 group-hover:bg-blue-700 group-hover:text-white transition-colors"><FlaskConical className="w-4 h-4" /></div>
                               <div className="flex-1">
                                 <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase flex items-center gap-2">
                                   {t('examination_detail.header.fast_extraction')}
                                   <ActiveTaskBadge workflow="fast_extraction" className="ml-1" />
                                 </p>
-                                <p className="text-[10px] text-gray-400 font-medium">{t('examination_detail.header.fast_extraction_desc')}</p>
+                                <p className="text-[10px] text-muted-fg font-medium">{t('examination_detail.header.fast_extraction_desc')}</p>
                               </div>
                             </button>
                           </div>
@@ -800,17 +953,17 @@ const ExaminationDetail = () => {
                             <div className="p-2 bg-gray-100 dark:bg-dark-bg rounded-lg text-gray-600 dark:text-dark-muted group-hover:bg-gray-900 group-hover:text-white transition-colors"><Edit2 className="w-4 h-4" /></div>
                             <div>
                               <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase">{t('common.edit')}</p>
-                              <p className="text-[10px] text-gray-400 font-medium">{t('examination_detail.header.edit_details_desc', 'Edit date, category, doctors and notes')}</p>
+                              <p className="text-[10px] text-muted-fg font-medium">{t('examination_detail.header.edit_details_desc', 'Edit date, category, doctors and notes')}</p>
                             </div>
                           </button>
                           <button
                             onClick={() => { setIsActionsDropdownOpen(false); handleDeleteExamination(); }}
                             className="w-full flex items-center space-x-3 p-3 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors text-left group"
                           >
-                            <div className="p-2 bg-red-100 dark:bg-red-900/40 rounded-lg text-red-600 group-hover:bg-red-600 group-hover:text-white transition-colors"><Trash2 className="w-4 h-4" /></div>
+                            <div className="p-2 bg-red-100 dark:bg-red-900/40 rounded-lg text-red-700 dark:text-red-400 group-hover:bg-red-600 group-hover:text-white transition-colors"><Trash2 className="w-4 h-4" /></div>
                             <div>
-                              <p className="text-xs font-black text-red-600 dark:text-red-400 uppercase">{t('examination_detail.header.discard_record')}</p>
-                              <p className="text-[10px] text-gray-400 font-medium">{t('examination_detail.header.delete_message')}</p>
+                              <p className="text-xs font-black text-red-700 dark:text-red-400 uppercase">{t('examination_detail.header.discard_record')}</p>
+                              <p className="text-[10px] text-muted-fg font-medium">{t('examination_detail.header.delete_message')}</p>
                             </div>
                           </button>
                         </div>
@@ -828,7 +981,7 @@ const ExaminationDetail = () => {
                     <X className="w-4 h-4" />
                     <span>{t('common.cancel')}</span>
                   </button>
-                  <button onClick={handleSaveAll} className="flex items-center justify-center space-x-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200/50 dark:shadow-none font-bold text-sm active:scale-95">
+                  <button onClick={handleSaveAll} className="flex items-center justify-center space-x-2 px-6 py-2 bg-emerald-700 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200/50 dark:shadow-none font-bold text-sm active:scale-95">
                     <Check className="w-4 h-4" />
                     <span>{t('common.save')}</span>
                   </button>
@@ -840,15 +993,19 @@ const ExaminationDetail = () => {
       />
 
 
-        {/* Task Progress Indicator - Reusable component for all statuses */}
+        {/* Task Progress Indicator - Reusable component for all statuses.
+            A blocked run is surfaced by the status line above instead of a
+            progress card. */}
         <div className="mb-8">
-          <TaskProgressIndicator 
-            examinationId={examinationId}
-            examinationStatus={examination?.extraction_status}
-            examinationProgress={examination?.extraction_progress}
-            errorMessage={examination?.error_message}
-            documents={documents}
-          />
+          {examination?.extraction_status !== 'blocked_injection' && (
+            <TaskProgressIndicator 
+              examinationId={examinationId}
+              examinationStatus={examination?.extraction_status}
+              examinationProgress={examination?.extraction_progress}
+              errorMessage={examination?.error_message}
+              documents={documents}
+            />
+          )}
           
           {/* Show Retry Button if failed (distinct from progress component for better UX) */}
           {examination?.extraction_status === 'failed' && (
@@ -875,23 +1032,23 @@ const ExaminationDetail = () => {
 
        {/* 2. SUMMARY HIGHLIGHTS GRID */}
  
-       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 mb-12">
+       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 mb-12 min-w-0">
             {/* Examination Info Card */}
-            <div className="xl:col-span-1 bg-white dark:bg-dark-surface rounded-4xl p-8 border border-gray-100 dark:border-dark-border shadow-xs flex flex-col">
+            <div className="min-w-0 xl:col-span-1 bg-white dark:bg-dark-surface rounded-4xl p-4 sm:p-6 lg:p-8 border border-gray-100 dark:border-dark-border shadow-xs flex flex-col">
                <div className="flex items-center space-x-3 mb-8">
                   <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
-                     <ClipboardList className="w-5 h-5 text-blue-500" />
+                     <ClipboardList className="w-5 h-5 text-blue-600" />
                   </div>
-                  <h3 className="text-lg font-black text-brand-navy dark:text-dark-text tracking-tight uppercase">{t('common.info')}</h3>
+                  <h2 className="text-lg font-black text-brand-navy dark:text-dark-text tracking-tight uppercase">{t('common.info')}</h2>
                </div>
  
                <div className="space-y-6">
                   <div className="flex items-start space-x-4">
                      <div className="p-2 bg-gray-50 dark:bg-dark-bg rounded-lg shrink-0">
-                        <Calendar className="w-4 h-4 text-gray-400" />
+                        <Calendar className="w-4 h-4 text-muted-fg" />
                      </div>
                      <div className="flex-1 min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">{t('common.date')}</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-fg mb-1">{t('common.date')}</p>
                         {isGlobalEditing ? (
                            <DatePicker
                              placeholder={t('common.select_date', 'Select date')} 
@@ -910,10 +1067,10 @@ const ExaminationDetail = () => {
  
                   <div className="flex items-start space-x-4">
                      <div className="p-2 bg-gray-50 dark:bg-dark-bg rounded-lg shrink-0">
-                        <Building2 className="w-4 h-4 text-gray-400" />
+                        <Building2 className="w-4 h-4 text-muted-fg" />
                      </div>
                      <div className="flex-1 min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">{t('organizations.hospital')}</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-fg mb-1">{t('organizations.hospital')}</p>
                         {isGlobalEditing ? (
                            <OrganizationSelector
                              organizations={availableOrganizations}
@@ -925,11 +1082,11 @@ const ExaminationDetail = () => {
                            />
                         ) : (
                            examination?.organization ? (
-                              <Link to={`/organizations/${examination.organization.id}`} className="font-bold text-blue-600 hover:underline">
+                              <Link to={`/organizations/${examination.organization.id}`} className="px-3 py-1.5 font-bold text-blue-600 hover:underline">
                                  {examination.organization.name}
                               </Link>
                            ) : (
-                              <p className="font-bold text-gray-400 italic text-sm">{t('common.unknown')}</p>
+                              <p className="font-bold text-muted-fg italic text-sm">{t('common.unknown')}</p>
                            )
                         )}
                      </div>
@@ -937,10 +1094,10 @@ const ExaminationDetail = () => {
  
                   <div className="flex items-start space-x-4">
                      <div className="p-2 bg-gray-50 dark:bg-dark-bg rounded-lg shrink-0">
-                        <Stethoscope className="w-4 h-4 text-gray-400" />
+                        <Stethoscope className="w-4 h-4 text-muted-fg" />
                      </div>
                      <div className="flex-1 min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">{t('common.doctors')}</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-fg mb-2">{t('common.doctors')}</p>
                         {isGlobalEditing ? (
                            <DoctorSelector
                              doctors={availableDoctors}
@@ -956,14 +1113,14 @@ const ExaminationDetail = () => {
                               {examination?.doctors?.length > 0 ? (
                                  examination.doctors.map((d: any) => (
                                     <Link key={d.id} to={`/doctors/${d.id}`} className="flex items-center space-x-2 group">
-                                       <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center text-[8px] font-black text-blue-600 shadow-xs group-hover:bg-blue-600 group-hover:text-white transition-all">
+                                       <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center text-[8px] font-black text-blue-600 shadow-xs group-hover:bg-blue-700 group-hover:text-white transition-all">
                                           {d.name.substring(0, 2).toUpperCase()}
                                        </div>
-                                       <span className="text-sm font-bold text-gray-700 dark:text-dark-text group-hover:text-blue-600 transition-colors">{t('doctors.dr')} {d.name}</span>
+                                       <span className="text-sm font-bold text-gray-700 dark:text-dark-text group-hover:text-blue-600 transition-colors">{formatDoctorName(d.name, t('doctors.dr'))}</span>
                                     </Link>
                                  ))
                               ) : (
-                                 <p className="font-bold text-gray-400 italic text-sm">{t('examinations.no_doctor_assigned')}</p>
+                                 <p className="font-bold text-muted-fg italic text-sm">{t('examinations.no_doctor_assigned')}</p>
                               )}
                            </div>
                         )}
@@ -972,10 +1129,10 @@ const ExaminationDetail = () => {
  
                   <div className="flex items-start space-x-4">
                      <div className="p-2 bg-gray-50 dark:bg-dark-bg rounded-lg shrink-0">
-                        <Bookmark className="w-4 h-4 text-gray-400" />
+                        <Bookmark className="w-4 h-4 text-muted-fg" />
                      </div>
                      <div className="flex-1 min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">{t('common.category')}</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-fg mb-1">{t('common.category')}</p>
                         {isGlobalEditing ? (
                            <CategorySelector
                              categories={dynamicCategories}
@@ -996,31 +1153,31 @@ const ExaminationDetail = () => {
             </div>
 
             {/* Key Biomarkers Widget */}
-            <div className="xl:col-span-2 bg-white dark:bg-dark-surface rounded-4xl p-8 border border-gray-100 dark:border-dark-border shadow-xs flex flex-col">
-               <div className="flex items-center justify-between mb-8">
-                  <div className="flex items-center space-x-3">
+            <div className="min-w-0 xl:col-span-2 bg-white dark:bg-dark-surface rounded-4xl p-4 sm:p-6 lg:p-8 border border-gray-100 dark:border-dark-border shadow-xs flex flex-col">
+               <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+                  <div className="flex min-w-0 items-center space-x-3">
                      <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-xl">
-                        <Activity className="w-5 h-5 text-red-500" />
+                        <Activity className="w-5 h-5 text-red-700 dark:text-red-400" />
                      </div>
-                     <h3 className="text-lg font-black text-brand-navy dark:text-dark-text tracking-tight uppercase">{t('examination_detail.widgets.critical_biomarkers')}</h3>
+                     <h2 className="text-lg font-black text-brand-navy dark:text-dark-text tracking-tight uppercase">{t('examination_detail.widgets.critical_biomarkers')}</h2>
                   </div>
                   
-                  <div className="flex items-center space-x-6">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="flex bg-gray-100 dark:bg-dark-bg p-1 rounded-xl border border-gray-200 dark:border-dark-border">
                         <button 
                           onClick={() => setBiomarkerDataMode('normalized')}
-                          className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${biomarkerDataMode === 'normalized' ? 'bg-white dark:bg-dark-surface text-indigo-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+                          className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${biomarkerDataMode === 'normalized' ? 'bg-white dark:bg-dark-surface text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-muted-fg hover:text-gray-600'}`}
                         >
                           {t('biomarkers.data_modes.normalized')}
                         </button>
                         <button 
                           onClick={() => setBiomarkerDataMode('raw')}
-                          className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${biomarkerDataMode === 'raw' ? 'bg-white dark:bg-dark-surface text-amber-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+                          className={`px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${biomarkerDataMode === 'raw' ? 'bg-white dark:bg-dark-surface text-amber-700 dark:text-amber-400 shadow-xs' : 'text-muted-fg hover:text-gray-600'}`}
                         >
                           {t('biomarkers.data_modes.raw')}
                         </button>
                     </div>
-                    <button onClick={() => handleTabChange('biomarkers')} className="text-xs font-bold text-blue-600 uppercase hover:underline">{t('examination_detail.widgets.full_report')} &rarr;</button>
+                    <button onClick={() => handleTabChange('biomarkers')} className="min-h-6 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase hover:underline">{t('examination_detail.widgets.full_report')} &rarr;</button>
                   </div>
                </div>
                
@@ -1045,47 +1202,59 @@ const ExaminationDetail = () => {
 
 
       {/* 3. MAIN TABBED CONTENT AREA */}
-      <div ref={tabsRef} className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border shadow-2xl shadow-blue-900/5 overflow-hidden scroll-mt-32">
+      <div ref={tabsRef} className="min-w-0 bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border shadow-2xl shadow-blue-900/5 scroll-mt-32">
          <div className="px-8 border-b border-gray-50 dark:border-dark-border bg-gray-50/30 dark:bg-dark-bg/20">
-          <nav className="flex items-center space-x-10 overflow-x-auto no-scrollbar">
-             {[
-               { id: 'overview', label: t('examination_detail.tabs.overview'), icon: ClipboardList },
-               { id: 'biomarkers', label: t('examination_detail.tabs.biomarkers'), icon: FlaskConical },
-               { id: 'imaging', label: t('examination_detail.tabs.imaging'), icon: ImageIcon },
-               { id: 'documents', label: t('examination_detail.tabs.repository'), icon: FileText }
-             ].map(tab => (
-               <button 
+          <ScrollRegion label={t('a11y.exam_tabs')} className="no-scrollbar">
+            <div role="tablist" aria-label={t('a11y.exam_tabs')} className="flex items-center space-x-10">
+             {mainTabs.map((tab, index) => (
+               <button
                  key={tab.id}
-                 onClick={() => handleTabChange(tab.id as any)}
+                 ref={(el) => {
+                   tabRefs.current[index] = el;
+                 }}
+                 type="button"
+                 id={`examination-tab-${tab.id}`}
+                 role="tab"
+                 aria-selected={activeMainTab === tab.id}
+                 aria-controls="examination-tabpanel"
+                 tabIndex={activeMainTab === tab.id ? 0 : -1}
+                 onClick={() => handleTabChange(tab.id)}
+                 onKeyDown={(event) => handleMainTabKeyDown(event, index)}
                  className={`flex items-center space-x-2 py-6 border-b-4 transition-all whitespace-nowrap ${
                    activeMainTab === tab.id 
                      ? 'border-blue-600 text-blue-600 dark:text-blue-400' 
-                     : 'border-transparent text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
+                     : 'border-transparent text-muted-fg hover:text-gray-600 dark:hover:text-gray-300'
                  }`}
                >
 
-                   <tab.icon className={`w-4 h-4 ${activeMainTab === tab.id ? 'text-blue-600' : 'text-gray-300'}`} />
+                   <tab.icon className={`w-4 h-4 ${activeMainTab === tab.id ? 'text-blue-600' : 'text-muted-fg'}`} />
                    <span className="text-xs font-black uppercase tracking-widest">{tab.label}</span>
                  </button>
                ))}
-            </nav>
+            </div>
+          </ScrollRegion>
          </div>
 
-         <div className="p-8 lg:p-12">
+         <div
+           id="examination-tabpanel"
+           role="tabpanel"
+           aria-labelledby={`examination-tab-${activeMainTab}`}
+           className="min-w-0 p-4 sm:p-6 lg:p-12"
+         >
             {/* OVERVIEW TAB */}
             {activeMainTab === 'overview' && (
               <div className="space-y-12 animate-in fade-in duration-500">
                 {/* Notes Row: Physician and Patient Notes side-by-side on lg+ */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-12 min-w-0">
                    {/* Doctor's Notes */}
-                    <div className="space-y-6">
+                    <div className="min-w-0 space-y-6">
                        <div className="flex items-center justify-between">
                            <div className="flex items-center space-x-3">
-                              <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em]">{t('examination_detail.overview.physician_notes')}</h3>
+                              <h2 className="text-[10px] font-black text-muted-fg uppercase tracking-[0.3em]">{t('examination_detail.overview.physician_notes')}</h2>
                               {hasNotesDraft && !isGlobalEditing && (
                                  <button 
                                     onClick={applyNotesDraft} 
-                                    className="flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 rounded-full text-[10px] font-bold border border-amber-200 animate-pulse hover:animate-none"
+                                    className="flex items-center gap-1 px-2 py-1.5 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 rounded-full text-[10px] font-bold border border-amber-200 animate-pulse hover:animate-none"
                                  >
                                     <RotateCcw className="w-2.5 h-2.5" />
                                     <span>{t('examination_detail.overview.restore_draft')}</span>
@@ -1100,20 +1269,20 @@ const ExaminationDetail = () => {
                             </div>
                         ) : (
                            <div className={`prose dark:prose-invert max-w-none bg-gray-50/50 dark:bg-dark-bg/30 p-10 rounded-[2.5rem] ${examination?.notes ? 'min-h-[350px]' : 'min-h-[100px] flex items-center justify-center'} border border-gray-100 dark:border-dark-border shadow-inner`}>
-                              {examination?.notes ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(examination.notes) }} /> : <p className="text-gray-400 italic">{t('examination_detail.overview.no_notes')}</p>}
+                              {examination?.notes ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(examination.notes) }} /> : <p className="text-muted-fg italic">{t('examination_detail.overview.no_notes')}</p>}
                            </div>
                         )}
                     </div>
  
                     {/* Patient's Notes */}
-                    <div className="space-y-6">
+                    <div className="min-w-0 space-y-6">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-3">
-                               <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em]">{t('examination_detail.overview.patient_notes_title')}</h3>
+                               <h2 className="text-[10px] font-black text-muted-fg uppercase tracking-[0.3em]">{t('examination_detail.overview.patient_notes_title')}</h2>
                                {hasPatientNotesDraft && !isGlobalEditing && (
                                   <button 
                                      onClick={applyPatientNotesDraft} 
-                                     className="flex items-center gap-1 px-2 py-0.5 bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 rounded-full text-[10px] font-bold border border-indigo-200 animate-pulse hover:animate-none"
+                                     className="flex items-center gap-1 px-2 py-1.5 bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 rounded-full text-[10px] font-bold border border-indigo-200 animate-pulse hover:animate-none"
                                   >
                                      <RotateCcw className="w-2.5 h-2.5" />
                                      <span>{t('examination_detail.overview.restore_draft')}</span>
@@ -1128,7 +1297,7 @@ const ExaminationDetail = () => {
                            </div>
                         ) : (
                           <div className={`prose dark:prose-invert max-w-none bg-blue-50/20 dark:bg-blue-900/5 p-10 rounded-[2.5rem] ${examination?.patient_notes ? 'min-h-[350px]' : 'min-h-[100px] flex items-center justify-center'} border border-blue-100/50 dark:border-blue-900/10 shadow-inner`}>
-                             {examination?.patient_notes ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(examination.patient_notes) }} /> : <p className="text-gray-400 italic text-sm">{t('examination_detail.overview.patient_notes_empty')}</p>}
+                             {examination?.patient_notes ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(examination.patient_notes) }} /> : <p className="text-muted-fg italic text-sm">{t('examination_detail.overview.patient_notes_empty')}</p>}
                           </div>
                        )}
                     </div>
@@ -1136,19 +1305,19 @@ const ExaminationDetail = () => {
 
                 {/* Additional Clinical Data Section (Impressions, Diagnoses, Meds) */}
                 {!isGlobalEditing && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-                    <div className="space-y-8">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-12 min-w-0">
+                    <div className="min-w-0 space-y-8">
                        {examination?.impressions && (
                          <div className="bg-white dark:bg-dark-surface/40 p-8 rounded-4xl border border-gray-100 dark:border-dark-border shadow-xs animate-in slide-in-from-bottom-4 duration-500">
                            <div className="flex items-center justify-between mb-6">
                              <div className="flex items-center space-x-2">
-                               <BriefcaseMedical className="w-4 h-4 text-blue-500" />
+                               <BriefcaseMedical className="w-4 h-4 text-blue-600" />
                                <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('examination_detail.overview.clinical_impression')}</p>
                              </div>
                              <ActiveTaskBadge />
                            </div>
-                           <div className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-dark-text leading-relaxed">
-                             <ReactMarkdown>{examination.impressions}</ReactMarkdown>
+                           <div className="text-gray-700 dark:text-dark-text leading-relaxed">
+                             <FormattedText value={examination.impressions} />
                            </div>
                          </div>
                        )}
@@ -1157,26 +1326,26 @@ const ExaminationDetail = () => {
                          <div className="bg-white dark:bg-dark-surface/40 p-8 rounded-4xl border border-gray-100 dark:border-dark-border shadow-xs animate-in slide-in-from-bottom-4 duration-500">
                            <div className="flex items-center justify-between mb-6">
                              <div className="flex items-center space-x-2">
-                               <Bookmark className="w-4 h-4 text-blue-500" />
+                               <Bookmark className="w-4 h-4 text-blue-600" />
                                <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('examination_detail.overview.extracted_diagnoses')}</p>
                              </div>
                              <ActiveTaskBadge />
                            </div>
                            <div className="flex flex-wrap gap-2">
                              {examination.diagnoses.map((d: string) => (
-                               <span key={d} className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 rounded-xl text-xs font-bold border border-blue-100 dark:border-blue-800/30 shadow-xs">{d}</span>
+                               <span key={d} className={`px-4 py-2 rounded-xl text-xs font-bold border shadow-xs ${diagnosisChipClass(d)}`}>{d}</span>
                              ))}
                            </div>
                          </div>
                        )}
                     </div>
 
-                    <div className="space-y-8">
+                    <div className="min-w-0 space-y-8">
                        {examination?.medications?.length > 0 && (
                           <div className="bg-white dark:bg-dark-surface/40 p-8 rounded-4xl border border-gray-100 dark:border-dark-border shadow-xs animate-in slide-in-from-bottom-4 duration-500 h-full">
                             <div className="flex items-center justify-between mb-6">
                               <div className="flex items-center space-x-2">
-                                <Pill className="w-4 h-4 text-indigo-500" />
+                                <Pill className="w-4 h-4 text-indigo-600" />
                                 <p className="text-xs font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('examination_detail.overview.identified_medications')}</p>
                               </div>
                               <ActiveTaskBadge />
@@ -1204,58 +1373,58 @@ const ExaminationDetail = () => {
 
             {/* BIOMARKERS TAB - Categorized List */}
             {activeMainTab === 'biomarkers' && (
-               <div className="space-y-12 animate-in slide-in-from-bottom-4 duration-500">
-                  <div className="flex items-center justify-between mb-8">
-                     <div className="flex items-center space-x-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-xl">
+               <div className="w-full min-w-0 max-w-full space-y-12 animate-in slide-in-from-bottom-4 duration-500">
+                  <div className="mb-8 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3">
+                     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-xl">
                         <button 
                            onClick={() => setBiomarkerPerspective('clinical')}
-                           className={`px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${biomarkerPerspective === 'clinical' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400'}`}
+                           className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${biomarkerPerspective === 'clinical' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-muted-fg'}`}
                         >
                            {t('examination_detail.biomarkers.clinical')}
                         </button>
                         <button 
                            onClick={() => setBiomarkerPerspective('technical')}
-                           className={`px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${biomarkerPerspective === 'technical' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400'}`}
+                           className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${biomarkerPerspective === 'technical' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-muted-fg'}`}
                         >
                            {t('examination_detail.biomarkers.technical')}
                         </button>
                      </div>
 
-                     <div className="flex items-center bg-gray-100 dark:bg-dark-bg p-1 rounded-xl border border-gray-200 dark:border-dark-border">
+                     <div className="flex max-w-full shrink-0 items-center bg-gray-100 dark:bg-dark-bg p-1 rounded-xl border border-gray-200 dark:border-dark-border">
                         <button 
                            onClick={() => setBiomarkerViewMode('table')} 
-                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'table' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'table' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-muted-fg hover:text-gray-600'}`}
                            title={t('biomarkers.views.table')}
                         >
                            <TableIcon className="w-4 h-4" />
                         </button>
                         <button 
                            onClick={() => setBiomarkerViewMode('list')} 
-                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'list' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'list' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-muted-fg hover:text-gray-600'}`}
                            title={t('biomarkers.views.list')}
                         >
                            <List className="w-4 h-4" />
                         </button>
                         <button 
                            onClick={() => setBiomarkerViewMode('grid')} 
-                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'grid' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+                           className={`p-1.5 rounded-lg transition-all ${biomarkerViewMode === 'grid' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-muted-fg hover:text-gray-600'}`}
                            title={t('biomarkers.views.grid')}
                         >
                            <LayoutGrid className="w-4 h-4" />
                         </button>
                      </div>
 
-                     <div className="flex items-center space-x-4">
+                     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:gap-4">
                         <button 
                            onClick={() => setIsAddBiomarkerOpen(true)}
-                           className="flex items-center space-x-2 px-4 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 transition-all text-[10px] font-black uppercase tracking-widest border border-blue-100 dark:border-blue-800/30"
+                           className="flex max-w-full min-w-0 items-center gap-2 whitespace-normal px-3 sm:px-4 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 transition-all text-[10px] font-black uppercase tracking-widest border border-blue-100 dark:border-blue-800/30"
                         >
-                           <Plus className="w-3.5 h-3.5" />
+                           <Plus className="w-3.5 h-3.5 shrink-0" />
                            <span>{t('examination_detail.biomarkers.add_result')}</span>
                         </button>
-                        <div className="flex items-center space-x-2 text-xs font-bold text-gray-400">
-                           <FlaskConical className="w-4 h-4" />
-                           <span>{t('examination_detail.biomarkers.measured_parameters', { count: allExamBiomarkers.length })}</span>
+                        <div className="flex min-w-0 max-w-full items-center gap-2 text-xs font-bold text-muted-fg">
+                           <FlaskConical className="w-4 h-4 shrink-0" />
+                           <span className="min-w-0 break-words">{t('examination_detail.biomarkers.measured_parameters', { count: allExamBiomarkers.length })}</span>
                         </div>
                      </div>
                   </div>
@@ -1282,7 +1451,7 @@ const ExaminationDetail = () => {
             {/* IMAGING TAB - Gallery View */}
             {activeMainTab === 'imaging' && (
               <div className="animate-in zoom-in-95 duration-500">
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 min-w-0">
                   {imagingDocs.map(doc => (
                     <div 
                       key={doc.id}
@@ -1297,10 +1466,10 @@ const ExaminationDetail = () => {
                          </div>
                       </div>
                       <div className="p-5 border-t border-gray-50 dark:border-dark-border">
-                         <p className="text-xs font-black text-gray-900 dark:text-dark-text truncate mb-1">{doc.filename}</p>
+                         <p className="text-xs font-black text-gray-900 dark:text-dark-text line-clamp-2 break-words mb-1" title={doc.filename}>{doc.filename}</p>
                          <div className="flex items-center justify-between">
                             <span className="text-[9px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest">{doc.entities?.document_category || t('examination_detail.imaging.clinical_scan')}</span>
-                            <Clock className="w-3 h-3 text-gray-300" />
+                            <Clock className="w-3 h-3 text-muted-fg" />
                          </div>
                       </div>
                     </div>
@@ -1309,8 +1478,8 @@ const ExaminationDetail = () => {
                   {imagingDocs.length === 0 && (
                     <div className="col-span-full py-32 text-center bg-gray-50/30 dark:bg-dark-bg/20 rounded-[3rem] border-4 border-dashed border-gray-100 dark:border-dark-border">
                       <ImageIcon className="w-16 h-16 text-gray-200 mx-auto mb-6" />
-                      <h4 className="text-lg font-bold text-gray-500">{t('examination_detail.imaging.no_visual_diagnostics')}</h4>
-                      <p className="text-gray-400 text-sm mt-2">{t('examination_detail.imaging.no_visual_diagnostics_subtitle')}</p>
+                      <h2 className="text-lg font-bold text-muted-fg">{t('examination_detail.imaging.no_visual_diagnostics')}</h2>
+                      <p className="text-muted-fg text-sm mt-2">{t('examination_detail.imaging.no_visual_diagnostics_subtitle')}</p>
                     </div>
                   )}
                 </div>
@@ -1319,124 +1488,58 @@ const ExaminationDetail = () => {
 
             {/* REPOSITORY TAB - Documents Grid/List */}
             {activeMainTab === 'documents' && (
-              <div className="space-y-8 animate-in fade-in duration-500 w-full overflow-hidden">
+              <div className="space-y-8 animate-in fade-in duration-500 w-full min-w-0 max-w-full">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-6">
                    <div className="flex items-center space-x-3">
                       <div className="flex items-center bg-gray-100 dark:bg-dark-bg p-1.5 rounded-2xl border border-gray-200 dark:border-dark-border">
-                         <button onClick={() => setDocViewMode('list')} className={`p-2 rounded-xl transition-all ${docViewMode === 'list' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-md' : 'text-gray-400 hover:text-gray-600'}`}>
-                           <List className="w-5 h-5" />
+                         <button type="button" aria-label={t('common.list_view')} aria-pressed={docViewMode === 'list'} onClick={() => setDocViewMode('list')} className={`p-2 rounded-xl transition-all ${docViewMode === 'list' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-md' : 'text-muted-fg hover:text-gray-600'}`}>
+                           <List className="w-5 h-5" aria-hidden="true" />
                          </button>
-                         <button onClick={() => setDocViewMode('grid')} className={`p-2 rounded-xl transition-all ${docViewMode === 'grid' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-md' : 'text-gray-400 hover:text-gray-600'}`}>
-                           <LayoutGrid className="w-5 h-5" />
+                         <button type="button" aria-label={t('common.grid_view')} aria-pressed={docViewMode === 'grid'} onClick={() => setDocViewMode('grid')} className={`p-2 rounded-xl transition-all ${docViewMode === 'grid' ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-md' : 'text-muted-fg hover:text-gray-600'}`}>
+                           <LayoutGrid className="w-5 h-5" aria-hidden="true" />
                          </button>
                       </div>
-                      <button onClick={() => fileInputRef.current?.click()} className="p-3 bg-blue-600 text-white rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20"><Plus className="w-5 h-5" /></button>
+                      <button type="button" aria-label={t('examination_detail.header.upload_results')} onClick={() => fileInputRef.current?.click()} className="p-3 bg-blue-600 text-white rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20"><Plus className="w-5 h-5" aria-hidden="true" /></button>
                    </div>
                 </div>
 
                 {docViewMode === 'list' ? (
-                  <div className="w-full max-w-full">
-                    <div className="bg-white dark:bg-dark-surface rounded-4xl border border-gray-100 dark:border-dark-border overflow-x-auto shadow-xs w-full" style={{ overflowY: 'visible' }}>
-                       <table className="min-w-full divide-y divide-gray-50 dark:divide-dark-border">
-                        <thead className="bg-gray-50/50 dark:bg-dark-bg/50">
-                          <tr>
-                            <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.repository.table.document')}</th>
-                            <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.repository.table.included')}</th>
-                            <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.repository.table.clinical_context')}</th>
-                            <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.repository.table.extraction')}</th>
-                            <th className="px-8 py-4 text-right text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('examination_detail.repository.table.actions')}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50 dark:divide-dark-border">
-                          {documents.filter(d => d.filename.toLowerCase().includes(searchTerm.toLowerCase())).map(doc => (
-                            <tr key={doc.id} className="hover:bg-gray-50/50 dark:hover:bg-dark-bg transition-colors group">
-                              <td className="px-8 py-5 whitespace-nowrap">
-                                 <div className="flex items-center space-x-4 cursor-pointer" onClick={() => openViewer(doc)}>
-                                    <div className={`p-2.5 rounded-xl border border-gray-100 dark:border-dark-border ${doc.filename.match(/\.pdf$/i) ? 'bg-red-50 dark:bg-red-900/20' : 'bg-blue-50 dark:bg-blue-900/20'}`}>
-                                       {doc.filename.match(/\.pdf$/i) ? <FileText className="w-5 h-5 text-red-600" /> : <ImageIcon className="w-5 h-5 text-blue-600" />}
-                                    </div>
-                                    <span className="text-sm font-black text-gray-900 dark:text-dark-text group-hover:text-blue-600 transition-colors">{doc.filename}</span>
-                                 </div>
-                              </td>
-                              <td className="px-8 py-5 whitespace-nowrap">
-                                 <button
-                                    type="button"
-                                    onClick={() => handleToggleInclusion(doc.id, doc.include_in_extraction)}
-                                    aria-pressed={doc.include_in_extraction}
-                                    title={doc.include_in_extraction ? 'AI extraction enabled — click to disable' : 'AI extraction disabled — click to enable'}
-                                    className={`flex items-center gap-1 px-2 py-1 rounded-lg transition-all border ${
-                                       doc.include_in_extraction
-                                          ? 'bg-indigo-500/10 border-indigo-500/30 shadow-xs hover:bg-indigo-500/20'
-                                          : 'bg-gray-500/5 border-transparent hover:bg-gray-500/10 hover:border-gray-300/30'
-                                    }`}
-                                 >
-                                    <Sparkles className={`w-3 h-3 shrink-0 transition-colors ${doc.include_in_extraction ? 'text-indigo-500' : 'text-gray-400'}`} />
-                                    <span className={`text-[9px] font-black uppercase tracking-tighter transition-colors ${
-                                       doc.include_in_extraction
-                                          ? 'bg-linear-to-r from-indigo-600 via-purple-500 to-indigo-600 dark:from-indigo-400 dark:via-purple-400 dark:to-indigo-400 bg-clip-text text-transparent'
-                                          : 'text-gray-400'
-                                    }`}>
-                                       {doc.include_in_extraction ? t('examination_detail.repository.ai_extract', 'AI Extract') : t('examination_detail.repository.ai_off', 'AI Off')}
-                                    </span>
-                                 </button>
-                              </td>
-                              <td className="px-8 py-5 whitespace-nowrap text-xs font-black text-gray-400 dark:text-dark-muted uppercase tracking-tighter">
-                                 {doc.entities?.document_category || t('examination_detail.repository.general_report')}
-                              </td>
-                              <td className="px-8 py-5 whitespace-nowrap">
-                                <div className="flex flex-col w-32">
-                                  <div className="flex items-center space-x-2 mb-1">
-                                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                                       doc.status === 'completed' ? 'bg-green-50 text-green-700 border border-green-100' : 
-                                       doc.status === 'failed' ? 'bg-red-50 text-red-700 border border-red-100' :
-                                       'bg-yellow-50 text-yellow-700 border border-yellow-100 animate-pulse'
-                                    }`}>
-                                       {doc.status}
-                                    </span>
-                                    {doc.status === 'processing' && doc.progress !== undefined && (
-                                      <span className="text-[9px] font-bold text-yellow-600 uppercase">
-                                        {doc.progress}%
-                                      </span>
-                                    )}
-                                  </div>
-                                  
-                                  {doc.status === 'processing' && (
-                                    <div className="w-full h-1 bg-yellow-100 dark:bg-yellow-900/30 rounded-full overflow-hidden">
-                                      <div 
-                                        className="h-full bg-yellow-500 transition-all duration-500"
-                                        style={{ width: `${doc.progress || 0}%` }}
-                                      />
-                                    </div>
-                                  )}
-
-                                  {doc.error_message && (
-                                    <div className="mt-1">
-                                      <span className={`text-[9px] text-red-500 font-bold leading-snug cursor-pointer whitespace-normal block ${expandedErrorId === doc.id ? '' : 'line-clamp-2 max-w-[150px]'}`}
-                                            onClick={(e) => { e.stopPropagation(); setExpandedErrorId(expandedErrorId === doc.id ? null : doc.id); }}>
-                                        {doc.error_message}
-                                      </span>
-                                      {expandedErrorId !== doc.id && doc.error_message.length > 50 && (
-                                        <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedErrorId(doc.id); }} className="text-[8px] font-black uppercase text-red-400 hover:text-red-600 mt-0.5">{t('common.show_more')}</button>
-                                      )}
-                                      {expandedErrorId === doc.id && (
-                                        <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedErrorId(null); }} className="text-[8px] font-black uppercase text-red-400 hover:text-red-600 mt-0.5">{t('common.show_less')}</button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                             </td>
-                              <td className="px-8 py-5 whitespace-nowrap text-right flex items-center justify-end space-x-2">
-                                 <button onClick={(e) => handleDownload(e, doc.id, doc.filename)} className="p-2 hover:bg-gray-100 rounded-xl transition-colors text-gray-400" title={t('common.download')}><Download className="w-4 h-4" /></button>
-                                 <Link to={`/documents/${doc.id}`} className="px-4 py-2 bg-gray-50 dark:bg-dark-bg text-[10px] font-black text-gray-500 uppercase rounded-xl hover:bg-gray-900 hover:text-white transition-all">{t('examination_detail.repository.analyze')}</Link>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                     </table>
+                  <div className="w-full min-w-0 max-w-full">
+                    <div className="bg-white dark:bg-dark-surface rounded-4xl border border-gray-100 dark:border-dark-border shadow-xs w-full min-w-0">
+                      <DataTable<any>
+                        columns={documentColumns}
+                        rows={visibleDocuments}
+                        rowKey={(doc) => String(doc.id)}
+                        density="compact"
+                        stickyHeader
+                        mobileBreakpoint="md"
+                        labels={{ region: t('a11y.exam_documents_table'), retry: t('common.retry') }}
+                        emptyNode={
+                          <p className="px-4 py-8 text-center text-sm text-muted-fg">{t('documents.no_matches')}</p>
+                        }
+                        mobileCard={(doc) => (
+                          <div className="min-w-0 space-y-2 text-xs">
+                            <div className="flex min-w-0 items-center space-x-3 cursor-pointer" onClick={() => openViewer(doc)}>
+                              <div className={`p-2 shrink-0 rounded-xl border border-gray-100 dark:border-dark-border ${doc.filename.match(/\.pdf$/i) ? 'bg-red-50 dark:bg-red-900/20' : 'bg-blue-50 dark:bg-blue-900/20'}`}>
+                                {doc.filename.match(/\.pdf$/i) ? <FileText className="w-4 h-4 text-red-700 dark:text-red-400" /> : <ImageIcon className="w-4 h-4 text-blue-600" />}
+                              </div>
+                              <span className="min-w-0 break-words text-sm font-black text-gray-900 dark:text-dark-text">{doc.filename}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {documentIncludeToggle(doc)}
+                              <span className="break-words uppercase text-muted-fg dark:text-dark-muted">
+                                {doc.entities?.document_category || t('examination_detail.repository.general_report')}
+                              </span>
+                            </div>
+                            {documentErrorCell(doc)}
+                            {documentActions(doc)}
+                          </div>
+                        )}
+                      />
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 min-w-0">
                      {documents.filter(d => d.filename.toLowerCase().includes(searchTerm.toLowerCase())).map(doc => (
                        <div 
                          key={doc.id}
@@ -1451,8 +1554,8 @@ const ExaminationDetail = () => {
                              {doc.status !== 'completed' && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center"><div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>}
                           </div>
                            <div className="w-full px-1">
-                              <p className="text-[10px] font-black text-gray-900 dark:text-dark-text truncate leading-tight">{doc.filename}</p>
-                              <p className="text-[8px] font-black text-gray-400 uppercase tracking-tighter mt-0.5 mb-3">{doc.entities?.document_category || t('examination_detail.repository.medical_file')}</p>
+                              <p className="text-[10px] font-black text-gray-900 dark:text-dark-text line-clamp-2 break-words leading-tight" title={doc.filename}>{doc.filename}</p>
+                              <p className="text-[8px] font-black text-muted-fg uppercase tracking-tighter mt-0.5 mb-3">{doc.entities?.document_category || t('examination_detail.repository.medical_file')}</p>
                               
                               <button
                                  type="button"
@@ -1465,11 +1568,11 @@ const ExaminationDetail = () => {
                                        : 'bg-gray-500/5 border-transparent hover:bg-gray-500/10 hover:border-gray-300/30'
                                  }`}
                               >
-                                 <Sparkles className={`w-3 h-3 shrink-0 transition-colors ${doc.include_in_extraction ? 'text-indigo-500' : 'text-gray-400'}`} />
+                                 <Sparkles className={`w-3 h-3 shrink-0 transition-colors ${doc.include_in_extraction ? 'text-indigo-600' : 'text-muted-fg'}`} />
                                  <span className={`text-[9px] font-black uppercase tracking-tighter transition-colors ${
                                     doc.include_in_extraction
                                        ? 'bg-linear-to-r from-indigo-600 via-purple-500 to-indigo-600 dark:from-indigo-400 dark:via-purple-400 dark:to-indigo-400 bg-clip-text text-transparent'
-                                       : 'text-gray-400'
+                                       : 'text-muted-fg'
                                  }`}>
                                     {doc.include_in_extraction ? t('examination_detail.repository.ai_extract', 'AI Extract') : t('examination_detail.repository.ai_off', 'AI Off')}
                                  </span>

@@ -52,7 +52,7 @@ export function NotificationItem({
             checked={selected}
             onChange={() => onToggleSelect(item.recipient_id)}
             className="mt-1 shrink-0"
-            aria-label={`Select ${n.title}`}
+            aria-label={t('notifications.select_item')}
             onClick={(e) => e.stopPropagation()}
           />
         )}
@@ -64,16 +64,16 @@ export function NotificationItem({
 
         {/* Main content (clickable) */}
         <button
+          type="button"
           onClick={() => onClick(item)}
           className="flex-1 min-w-0 text-left"
-          title={selectMode ? (selected ? 'Click to deselect' : 'Click to select') : 'Open details'}
         >
           <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
             <SourceBadge source={n.source} />
-            <span className="text-[9px] text-gray-400 uppercase font-bold tracking-wider">{n.type.replace(/_/g, ' ')}</span>
+            <span className="text-[9px] text-muted-fg uppercase font-bold tracking-wider">{n.type.replace(/_/g, ' ')}</span>
             {isUnread && <SeverityDot severity={n.severity} />}
             {n.created_at && (
-              <span className="text-[10px] text-gray-400 ml-auto whitespace-nowrap">
+              <span className="text-[10px] text-muted-fg ml-auto whitespace-nowrap">
                 {formatDistanceToNow(new Date(n.created_at), { addSuffix: true, locale: dateLocale })}
               </span>
             )}
@@ -86,7 +86,7 @@ export function NotificationItem({
             {n.title}
           </p>
           {n.body && (
-            <p className="text-xs text-gray-500 dark:text-dark-muted line-clamp-1 mt-0.5">{n.body}</p>
+            <p className="text-xs text-muted-fg dark:text-dark-muted line-clamp-1 mt-0.5">{n.body}</p>
           )}
           {hasActions && !selectMode && (
             <p className="text-[10px] text-blue-600 dark:text-blue-400 mt-1 inline-flex items-center gap-0.5 font-semibold">
@@ -100,25 +100,29 @@ export function NotificationItem({
           <div className="flex items-center space-x-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
             {isUnread && onMarkRead && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onMarkRead(item.recipient_id);
                 }}
                 title={t('common.mark_read')}
-                className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"
+                aria-label={t('common.mark_read')}
+                className="p-1.5 text-muted-fg hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onDismiss(item.recipient_id);
               }}
-              title="Dismiss"
-              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+              title={t('common.dismiss')}
+              aria-label={t('common.dismiss')}
+              className="p-1.5 text-muted-fg hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         )}

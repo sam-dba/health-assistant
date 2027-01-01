@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { CalendarDays, Loader2, Plus, RefreshCw, Trash2, Unplug } from 'lucide-react';
 
-import api from '../../api/axios';
+import api, { apiDetail } from '../../api/axios';
+import { useUIStore } from '../../store/slices/uiSlice';
 import { usePatientStore } from '../../store/slices/patientSlice';
 
 import { formatTimestamp } from '../../lib/dateFormats';
@@ -62,13 +63,13 @@ interface CalendarBinding {
 }
 
 const STATUS_TONE: Record<string, string> = {
-  ok: 'text-emerald-600 dark:text-emerald-400',
-  degraded: 'text-amber-600 dark:text-amber-400',
-  failing: 'text-red-600 dark:text-red-400',
-  stale: 'text-gray-500 dark:text-gray-400',
-  'needs-auth': 'text-amber-600 dark:text-amber-400',
-  'needs-secret': 'text-amber-600 dark:text-amber-400',
-  unbound: 'text-amber-600 dark:text-amber-400',
+  ok: 'text-emerald-700 dark:text-emerald-400',
+  degraded: 'text-amber-700 dark:text-amber-400',
+  failing: 'text-red-700 dark:text-red-400',
+  stale: 'text-muted-fg',
+  'needs-auth': 'text-amber-700 dark:text-amber-400',
+  'needs-secret': 'text-amber-700 dark:text-amber-400',
+  unbound: 'text-amber-700 dark:text-amber-400',
 };
 
 const inputClass =
@@ -131,6 +132,7 @@ function bindingNeedsSecret(binding: CalendarBinding): boolean {
 
 export const CloudCalendarsCard: React.FC = () => {
   const { t } = useTranslation();
+  const showConfirmation = useUIStore((state) => state.showConfirmation);
   const { currentPatient } = usePatientStore();
   const [catalog, setCatalog] = useState<CalendarCatalog | null>(null);
   const [bindings, setBindings] = useState<CalendarBinding[]>([]);
@@ -250,11 +252,11 @@ export const CloudCalendarsCard: React.FC = () => {
           : { token: fieldValues.secret ?? '' };
         await api.post(`/calendar/bindings/${binding.id}/secret`, { value });
       }
-      toast.success('Calendar bound');
+      toast.success(t('calendar.cloud.bound'));
       resetForm();
       await load();
     } catch (error: any) {
-      toast.error(error?.response?.data?.detail || 'Failed to bind this calendar');
+      toast.error(apiDetail(error) || t('calendar.cloud.bind_failed'));
     }
   };
 
@@ -263,29 +265,34 @@ export const CloudCalendarsCard: React.FC = () => {
     try {
       const response = await api.post(`/calendar/bindings/${binding.id}/${action}`);
       const status = response.data?.status ?? 'ok';
-      toast.success(action === 'test' ? `Connection: ${status}` : `Sync: ${status}`);
+      toast.success(t(action === 'test' ? 'calendar.cloud.connection_status' : 'calendar.cloud.sync_status', { status }));
       await load();
     } catch (error: any) {
-      toast.error(error?.response?.data?.detail || `Calendar ${action} failed`);
+      toast.error(apiDetail(error) || t('calendar.cloud.action_failed', { action }));
     } finally {
       setBusyId(null);
     }
   };
 
-  const remove = async (binding: CalendarBinding) => {
-    if (!window.confirm(`Disconnect “${binding.label}”? Credentials are removed; clinical records stay.`)) {
-      return;
-    }
-    setBusyId(binding.id);
-    try {
-      await api.delete(`/calendar/bindings/${binding.id}`);
-      toast.success('Calendar disconnected');
-      await load();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail || 'Failed to disconnect');
-    } finally {
-      setBusyId(null);
-    }
+  const remove = (binding: CalendarBinding) => {
+    showConfirmation({
+      title: t('common.delete'),
+      message: t('calendar.cloud.disconnect_confirm', { label: binding.label }),
+      confirmLabel: t('common.delete'),
+      confirmVariant: 'danger',
+      onConfirm: async () => {
+        setBusyId(binding.id);
+        try {
+          await api.delete(`/calendar/bindings/${binding.id}`);
+          toast.success(t('calendar.cloud.disconnected'));
+          await load();
+        } catch (error: any) {
+          toast.error(apiDetail(error) || t('calendar.cloud.disconnect_failed'));
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
   if (!currentPatient) return null;
@@ -297,7 +304,7 @@ export const CloudCalendarsCard: React.FC = () => {
           <CalendarDays className="w-5 h-5 text-blue-600 dark:text-blue-400" aria-hidden />
           {t('calendar.cloud.title', 'Cloud calendars')}
         </h3>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-1 text-sm text-muted-fg">
           {t(
             'calendar.cloud.subtitle',
             'Publish examinations and clinical events to your own calendar. Detail is redacted by default.',
@@ -306,7 +313,7 @@ export const CloudCalendarsCard: React.FC = () => {
       </div>
       <div className="px-4 py-4 sm:px-6 space-y-4">
         {loading && !catalog ? (
-          <p className="flex items-center gap-2 text-sm text-gray-500">
+          <p className="flex items-center gap-2 text-sm text-muted-fg">
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
             Loading calendar providers…
           </p>
@@ -316,7 +323,7 @@ export const CloudCalendarsCard: React.FC = () => {
           <div className="rounded-lg border border-gray-200 dark:border-dark-border p-3 space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-xs space-y-1">
-                <span className="text-gray-500 dark:text-gray-400">Provider</span>
+                <span className="text-muted-fg">Provider</span>
                 <select className={inputClass} value={providerId} onChange={(event) => setProviderId(event.target.value)}>
                   {catalog.providers.map((row) => (
                     <option key={row.id} value={row.id}>{row.label}</option>
@@ -324,19 +331,19 @@ export const CloudCalendarsCard: React.FC = () => {
                 </select>
               </label>
               <label className="text-xs space-y-1">
-                <span className="text-gray-500 dark:text-gray-400">Label</span>
+                <span className="text-muted-fg">Label</span>
                 <input className={inputClass} value={label} placeholder={provider.label} onChange={(event) => setLabel(event.target.value)} />
               </label>
               <label className="text-xs space-y-1">
-                <span className="text-gray-500 dark:text-gray-400">Direction</span>
+                <span className="text-muted-fg">{t('calendar.cloud_direction_label')}</span>
                 <select className={inputClass} value={direction} onChange={(event) => setDirection(event.target.value)}>
-                  <option value="push">Health → calendar (push)</option>
-                  <option value="pull">Calendar → health (pull)</option>
-                  <option value="two-way">Two-way</option>
+                  <option value="push">{t('calendar.cloud_direction_push')}</option>
+                  <option value="pull">{t('calendar.cloud_direction_pull')}</option>
+                  <option value="two-way">{t('integrations.direction_both')}</option>
                 </select>
               </label>
               <label className="text-xs space-y-1">
-                <span className="text-gray-500 dark:text-gray-400">{t('calendar.cloud_detail_published')}</span>
+                <span className="text-muted-fg">{t('calendar.cloud_detail_published')}</span>
                 <select className={inputClass} value={redaction} onChange={(event) => setRedaction(event.target.value)}>
                   {catalog.redactionProfiles.map((profile) => (
                     <option key={profile.id} value={profile.id}>{profile.id}</option>
@@ -345,7 +352,7 @@ export const CloudCalendarsCard: React.FC = () => {
               </label>
               {provider.authKinds.length > 1 ? (
                 <label className="text-xs space-y-1">
-                  <span className="text-gray-500 dark:text-gray-400">Authentication</span>
+                  <span className="text-muted-fg">Authentication</span>
                   <select
                     className={inputClass}
                     value={chosenAuthKind}
@@ -358,13 +365,13 @@ export const CloudCalendarsCard: React.FC = () => {
                 </label>
               ) : null}
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
+            <p className="text-xs text-muted-fg">
               {catalog.redactionProfiles.find((row) => row.id === redaction)?.description}
             </p>
             {redaction === 'full' ? (
-              <label className="flex items-start gap-2 text-xs text-red-600 dark:text-red-400">
+              <label className="flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
                 <input type="checkbox" checked={consentFull} onChange={(event) => setConsentFull(event.target.checked)} />
-                I understand the real title, notes and location will be sent to this calendar provider.
+                {t('calendar.cloud_consent_full_warning')}
               </label>
             ) : null}
 
@@ -372,7 +379,7 @@ export const CloudCalendarsCard: React.FC = () => {
                 setupFields — no per-provider branches (ADR-0052 §11). */}
             {visibleFields(provider, chosenAuthKind).map((field) => (
               <label key={field.key} className="block text-xs space-y-1">
-                <span className="text-gray-500 dark:text-gray-400">
+                <span className="text-muted-fg">
                   {fieldLabel(field)}
                   {field.required ? ' *' : ''}
                 </span>
@@ -387,14 +394,14 @@ export const CloudCalendarsCard: React.FC = () => {
                   }
                 />
                 {field.kind === 'secret' && field.authKind === 'token' ? (
-                  <span className="text-gray-400">
+                  <span className="text-muted-fg">
                     A private feed URL is stored as a keyring secret; only host + path are kept in the row.
                   </span>
                 ) : null}
               </label>
             ))}
 
-            <p className="text-xs text-gray-500 dark:text-gray-400">{consentNotice}</p>
+            <p className="text-xs text-muted-fg">{consentNotice}</p>
             <div className="flex justify-end gap-2">
               <button type="button" className="px-3 py-1.5 text-xs rounded-md border border-gray-300 dark:border-gray-600" onClick={resetForm}>
                 Cancel
@@ -424,17 +431,17 @@ export const CloudCalendarsCard: React.FC = () => {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-gray-900 dark:text-white">
                       {binding.label}
-                      <span className="font-normal text-gray-500 dark:text-gray-400">
+                      <span className="font-normal text-muted-fg">
                         {' '}· {rowProvider?.label ?? binding.provider}
                       </span>
                     </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-muted-fg">
                       {binding.direction} · redaction {binding.redaction} ·{' '}
                       <span className={STATUS_TONE[binding.status] ?? ''}>{binding.status}</span>
                       {binding.last_synced_at ? ` · last sync ${formatTimestamp(new Date(binding.last_synced_at))}` : ''}
                     </p>
                     {binding.last_error ? (
-                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">{binding.last_error}</p>
+                      <p className="text-xs text-red-700 dark:text-red-400 mt-1">{binding.last_error}</p>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1">
@@ -444,7 +451,7 @@ export const CloudCalendarsCard: React.FC = () => {
                     <button type="button" className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border border-gray-300 dark:border-gray-600" onClick={() => void run(binding, 'sync')} disabled={busyId === binding.id}>
                       <RefreshCw className={`w-3.5 h-3.5 ${busyId === binding.id ? 'animate-spin' : ''}`} aria-hidden /> Sync
                     </button>
-                    <button type="button" className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md text-red-600 dark:text-red-400" onClick={() => void remove(binding)} disabled={busyId === binding.id} aria-label="Disconnect">
+                    <button type="button" className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md text-red-700 dark:text-red-400" onClick={() => void remove(binding)} disabled={busyId === binding.id} aria-label="Disconnect">
                       <Trash2 className="w-3.5 h-3.5" aria-hidden />
                     </button>
                   </div>
@@ -467,7 +474,7 @@ export const CloudCalendarsCard: React.FC = () => {
             );
           })}
           {!loading && bindings.length === 0 ? (
-            <p className="text-xs text-gray-500 dark:text-gray-400">{t('calendar.cloud_none_bound')}</p>
+            <p className="text-xs text-muted-fg">{t('calendar.cloud_none_bound')}</p>
           ) : null}
         </div>
       </div>
