@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  merge_group:
   schedule:
     # Weekly (Monday 06:00 UTC) — catches newly-published advisories in
     # pinned dependencies even when the code hasn't changed.
@@ -13,6 +14,9 @@ on:
 concurrency:
   group: security-scan-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   python-dependency-scan:
@@ -42,7 +46,27 @@ jobs:
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes > /tmp/reqs.txt
           grep -v '^neuronection-auth-kit' /tmp/reqs.txt > /tmp/reqs-pypl.txt
-          pip-audit -r /tmp/reqs-pypl.txt --no-deps --strict
+          # --- Documented exceptions (reviewed, dated) -------------------
+          # PYSEC-2026-4403..4406: four advisories against orjson, published
+          # 2026-12-10 after the last green run. orjson arrives ONLY
+          # transitively (langsmith, langgraph-sdk,
+          # langgraph-checkpoint-postgres); no app code imports it, the
+          # default checkpoint serde is JSON, and LangSmith tracing is off
+          # unless an operator sets its environment. There is no fixed
+          # release: 3.13.0, the newest on PyPI, is itself listed as
+          # last_affected, so an upgrade cannot clear this.
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22):
+          # Pillow ImageMath INTEGER division/modulo overflow on a crafted
+          # mode-I image (DoS). No app code uses ImageMath and Pillow's newest
+          # release (13.0.0) is listed as last_affected, so an upgrade cannot
+          # clear this. Re-review as soon as upstream ships a fix and drop
+          # these lines then - exceptions must not outlive their advisories.
+          pip-audit -r /tmp/reqs-pypl.txt --no-deps --strict \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln CVE-2026-137940
 
   frontend-dependency-scan:
     name: pnpm audit (frontend)
@@ -100,7 +124,7 @@ jobs:
           pin=.github/gitleaks-pin.json
           config=.gitleaks.toml
           baseline=.gitleaks-baseline.json
-          if [ "$event" = "pull_request" ]; then
+          if [ "$event" = "pull_request" ] || [ "$event" = "merge_group" ]; then
             pin=/tmp/gitleaks-pin.json
             config=/tmp/gitleaks.toml
             baseline=/tmp/gitleaks-baseline.json

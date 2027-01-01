@@ -27,10 +27,12 @@ import {
   type ProviderSetupErrorDetail,
   type ProviderSetupResult,
 } from '../../../api/aiConfig';
+import { apiDetail } from '../../../api/axios';
 import { useAIConfigStore } from '../../../store/slices/aiConfigSlice';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
 import { SearchableDropdown } from '../../ui/SearchableDropdown';
+import { isEmbeddingsModel, type AiConfigScope } from '../../../utils/aiTaskScope';
 
 import { ERROR_CODES, SetupErrorPanel } from './setupErrors';
 import { CAP_ICONS, guessCaps } from './ReRunSetupDialog';
@@ -84,7 +86,7 @@ function HostingToggle({
   const { t } = useTranslation();
   return (
     <div className="space-y-1">
-      <span className="block text-sm text-gray-500 dark:text-dark-muted">
+      <span className="block text-sm text-muted-fg dark:text-dark-muted">
         {t('settings.ai.hosting')}
       </span>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('settings.ai.hosting')}>
@@ -103,7 +105,7 @@ function HostingToggle({
             className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${
               local === value
                 ? 'border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-500 dark:bg-blue-900/30 dark:text-blue-400'
-                : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-muted dark:hover:bg-dark-bg'
+                : 'border-gray-200 bg-white text-muted-fg hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-muted dark:hover:bg-dark-bg'
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden />
@@ -144,10 +146,12 @@ function CountrySelect({ country, onChange }: { country: string; onChange: (c: s
 function SuccessDefaults({
   providerId,
   result,
+  scope,
   onOpenModels,
 }: {
   providerId: string;
   result: ProviderSetupResult;
+  scope: AiConfigScope;
   onOpenModels?: () => void;
 }) {
   const { t } = useTranslation();
@@ -171,7 +175,10 @@ function SuccessDefaults({
   }, [providerId]);
 
   if (models === null) return null;
-  const providerModels = models.filter((model) => model.is_active);
+  const providerModels = models.filter(
+    (model) =>
+      model.is_active && (scope === 'global' || !isEmbeddingsModel(model)),
+  );
   const decisionModels = providerModels.filter(
     (model) => Boolean(model.decision_transport) || model.capabilities?.includes('decision'),
   );
@@ -206,7 +213,7 @@ function SuccessDefaults({
     try {
       await setProviderDefault(providerId, modelName, task);
     } catch (err: any) {
-      setError(err?.message ?? 'Failed to assign model');
+      setError(apiDetail(err) || 'Failed to assign model');
     }
   };
 
@@ -243,7 +250,7 @@ function SuccessDefaults({
           },
         ]
       : []),
-    ...(hasCap('embeddings')
+    ...(scope === 'global' && hasCap('embeddings')
       ? [
           {
             task: 'embed',
@@ -294,7 +301,7 @@ function SuccessDefaults({
         {t('settings.ai.setup.default_models')}
       </h3>
       {!hasDefault ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-xs text-amber-700 dark:text-amber-400">
           {t('settings.ai.setup.assign_models_hint')}
         </p>
       ) : null}
@@ -320,8 +327,8 @@ function SuccessDefaults({
             />
           ))
         : null}
-      {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : null}
-      <p className="text-xs text-gray-500 dark:text-dark-muted">
+      {error ? <p className="text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+      <p className="text-xs text-muted-fg dark:text-dark-muted">
         {t('settings.ai.setup.advanced_handoff')}
       </p>
     </div>
@@ -332,7 +339,7 @@ export const ProviderSetupModal: React.FC<{
   open: boolean;
   onClose: () => void;
   onManual: () => void;
-  scope?: 'global' | 'tenant' | 'user';
+  scope?: AiConfigScope;
   /** Finish: close and open this scope's task assignments. */
   onContinueToTasks?: () => void;
   /** Finish: open this scope's models surface. */
@@ -389,6 +396,16 @@ export const ProviderSetupModal: React.FC<{
   if (!open) return null;
 
   const preset: ProviderPreset | null = presetKey ? presets?.[presetKey] ?? null : null;
+  const curatedModelsForScope = (target: ProviderPreset | null): string[] => {
+    const list = target?.curated_models ?? [];
+    if (scope === 'global') return list;
+    return list.filter(
+      (id) =>
+        id !== target?.embeddings_model &&
+        !/embed|bge/i.test(id) &&
+        !guessCaps(id).includes('embeddings'),
+    );
+  };
   // Decision models never ride the curated cards (ADR-0036 §3: one default
   // slot, kinds inherit) — the switch binds the preset's `decision_default`
   // only, so a decision section without one stays hidden (it could not
@@ -451,7 +468,7 @@ export const ProviderSetupModal: React.FC<{
       setResultName(name.trim() || preset.name);
       setResult(data);
       setReviewOptions({
-        curatedIds: preset.curated_models ?? [],
+        curatedIds: curatedModelsForScope(preset),
         bindChat: true,
         bindVision: true,
         bindStt: true,
@@ -463,7 +480,7 @@ export const ProviderSetupModal: React.FC<{
     } catch (err: any) {
       const detail = setupErrorDetail(err);
       setError(detail);
-      setPlainError(detail ? null : (err?.message ?? String(err)));
+      setPlainError(detail ? null : (apiDetail(err)));
     } finally {
       setPending(false);
     }
@@ -488,7 +505,7 @@ export const ProviderSetupModal: React.FC<{
           bind_chat: reviewOptions.bindChat,
           bind_vision: reviewOptions.bindVision,
           bind_stt: reviewOptions.bindStt,
-          bind_embeddings: bindEmbeddings,
+          bind_embeddings: scope === 'global' && bindEmbeddings,
           bind_decision: reviewOptions.bindDecision && decisionDeclared,
         },
       });
@@ -497,7 +514,7 @@ export const ProviderSetupModal: React.FC<{
     } catch (err: any) {
       const detail = setupErrorDetail(err);
       setApplyError(detail);
-      setApplyPlainError(detail ? null : (err?.message ?? String(err)));
+      setApplyPlainError(detail ? null : (apiDetail(err)));
     } finally {
       setApplying(false);
     }
@@ -524,7 +541,7 @@ export const ProviderSetupModal: React.FC<{
       });
       onClose();
     } catch (err: any) {
-      setPlainError(err?.message ?? 'Failed to save provider');
+      setPlainError(apiDetail(err) || 'Failed to save provider');
     } finally {
       setPending(false);
     }
@@ -535,7 +552,8 @@ export const ProviderSetupModal: React.FC<{
     // preferred model (when its card stays selected) → first selected
     // curated text model; vision rides the same model when capable, else
     // the first selected vision-capable card; stt must keep its card.
-    const selectedCurated = (preset.curated_models ?? []).filter((id) =>
+    const scopedCurated = curatedModelsForScope(preset);
+    const selectedCurated = scopedCurated.filter((id) =>
       reviewOptions.curatedIds.includes(id),
     );
     const preferredId = preset.preferred_model?.id ?? null;
@@ -604,7 +622,7 @@ export const ProviderSetupModal: React.FC<{
                   },
                 ]
               : []),
-            ...(preset.embeddings_model
+            ...(scope === 'global' && preset.embeddings_model
               ? [
                   {
                     id: 'embeddings',
@@ -660,7 +678,7 @@ export const ProviderSetupModal: React.FC<{
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-gray-500 dark:text-dark-muted">
+          <p className="text-xs text-muted-fg dark:text-dark-muted">
             {t('settings.ai.setup.review.intro', {
               name: resultName || preset.name,
               count: result.catalog_count,
@@ -677,18 +695,18 @@ export const ProviderSetupModal: React.FC<{
             label={t('settings.ai.setup.step.progress')}
           />
 
-          {(preset.curated_models ?? []).length > 0 ? (
+          {scopedCurated.length > 0 ? (
             <section className="space-y-2">
               <div>
                 <h3 className="text-sm font-semibold text-gray-900 dark:text-dark-text">
                   {t('settings.ai.setup.review.models_title')}
                 </h3>
-                <p className="text-xs text-gray-500 dark:text-dark-muted">
+                <p className="text-xs text-muted-fg dark:text-dark-muted">
                   {t('settings.ai.setup.review.models_hint')}
                 </p>
               </div>
               <SetupReview
-                models={(preset.curated_models ?? []).map((modelId) => ({
+                models={scopedCurated.map((modelId) => ({
                   id: modelId,
                   name: modelId,
                   caps: guessCaps(modelId),
@@ -756,20 +774,21 @@ export const ProviderSetupModal: React.FC<{
             label={t('settings.ai.setup.step.progress')}
           />
           <p className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-dark-text">
-            <Check className="h-4 w-4 text-green-600" aria-hidden />
+            <Check className="h-4 w-4 text-green-700 dark:text-green-400" aria-hidden />
             {t('settings.ai.setup.done', { name: resultName })}
           </p>
-          <p className="text-xs text-gray-500 dark:text-dark-muted">
+          <p className="text-xs text-muted-fg dark:text-dark-muted">
             {t('settings.ai.setup.models_persisted', { count: result.catalog_count })}
           </p>
           {result.curated_missed ? (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-amber-700 dark:text-amber-400">
               {t('settings.ai.setup.curated_missed')}
             </p>
           ) : null}
           <SuccessDefaults
             providerId={result.provider.id}
             result={result}
+            scope={scope}
             onOpenModels={onOpenModels}
           />
         </div>
@@ -809,7 +828,7 @@ export const ProviderSetupModal: React.FC<{
       }
     >
       <div className="space-y-3">
-        <p className="text-xs text-gray-500 dark:text-dark-muted">
+        <p className="text-xs text-muted-fg dark:text-dark-muted">
           {t('settings.ai.setup.modal_hint')}
         </p>
 

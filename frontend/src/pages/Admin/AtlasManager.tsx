@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, Upload, Save, X, Loader2, Image as ImageIcon } from 'lucide-react';
 import { anatomyService } from '../../services/anatomyService';
@@ -9,6 +9,10 @@ import { LoadingState } from '../../components/ui/LoadingState';
 import { Modal } from '../../components/ui/Modal';
 import { useAnatomyAtlas } from '../../components/anatomy/atlas';
 import { ImageCropEditor } from '../../components/anatomy/ImageCropEditor';
+import { EmptyState } from '@neuronection/assistant-ui';
+import { toast } from 'react-toastify';
+import { useUIStore } from '../../store/slices/uiSlice';
+import { apiDetail } from '../../api/axios';
 
 const EMPTY_FORM = {
   slug: '',
@@ -26,6 +30,7 @@ export const AtlasManager: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<AnatomyFigure | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const showConfirmation = useUIStore((s) => s.showConfirmation);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -40,14 +45,21 @@ export const AtlasManager: React.FC = () => {
     refresh();
   }, [refresh]);
 
-  const handleDelete = async (slug: string) => {
-    if (!confirm(t('anatomy.atlas_confirm_delete', { slug }))) return;
-    try {
-      await anatomyService.deleteFigure(slug);
-      await refresh();
-    } catch (e) {
-      console.error(e);
-    }
+  const handleDelete = (slug: string) => {
+    showConfirmation({
+      title: t('anatomy.atlas_manager', { defaultValue: 'Anatomy Atlas' }),
+      message: t('anatomy.atlas_confirm_delete', { slug }),
+      confirmLabel: t('common.delete'),
+      confirmVariant: 'danger',
+      onConfirm: async () => {
+        try {
+          await anatomyService.deleteFigure(slug);
+          await refresh();
+        } catch (e) {
+          toast.error(apiDetail(e) || t('anatomy.atlas_delete_failed'));
+        }
+      },
+    });
   };
 
   const sorted = Object.values(figures).sort(
@@ -63,12 +75,12 @@ export const AtlasManager: React.FC = () => {
       />
       <PageContainer className="px-6 pt-2 pb-6">
         <div className="flex items-center justify-between mb-4">
-          <p className="text-sm text-gray-500 dark:text-dark-muted">
+          <p className="text-sm text-muted-fg dark:text-dark-muted">
             {sorted.length} {t('anatomy.atlas_figures', { defaultValue: 'figures' })}
           </p>
           <button
             onClick={() => { setEditing(null); setIsFormOpen(true); }}
-            className="flex items-center gap-1.5 px-3 py-2 bg-blue-500 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-600 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             {t('anatomy.atlas_add', { defaultValue: 'Add Figure' })}
@@ -77,6 +89,21 @@ export const AtlasManager: React.FC = () => {
 
         {loading ? (
           <LoadingState variant="section" />
+        ) : sorted.length === 0 ? (
+          <EmptyState
+            title={t('anatomy.atlas_empty_title')}
+            description={t('anatomy.atlas_empty_description')}
+            action={(
+              <button
+                type="button"
+                onClick={() => { setEditing(null); setIsFormOpen(true); }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-black uppercase tracking-widest text-white hover:bg-blue-700"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t('anatomy.atlas_add_first')}
+              </button>
+            )}
+          />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {sorted.map((f) => (
@@ -87,16 +114,16 @@ export const AtlasManager: React.FC = () => {
                 <div className="flex items-start justify-between mb-2">
                   <div className="min-w-0">
                     <h3 className="font-bold text-gray-900 dark:text-dark-text truncate">{f.label}</h3>
-                    <p className="text-[10px] text-gray-400 font-mono truncate">{f.slug}</p>
+                    <p className="text-[10px] text-muted-fg font-mono truncate">{f.slug}</p>
                   </div>
                   {!f.is_active && (
-                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-sm bg-gray-100 dark:bg-dark-bg text-gray-400">
+                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-sm bg-gray-100 dark:bg-dark-bg text-muted-fg">
                       {t('common.inactive', { defaultValue: 'Inactive' })}
                     </span>
                   )}
                 </div>
                 <FigurePreview slug={f.slug} className="h-40 mb-3" />
-                <div className="text-[10px] text-gray-400 flex flex-wrap gap-x-3 gap-y-0.5 mb-3">
+                <div className="text-[10px] text-muted-fg flex flex-wrap gap-x-3 gap-y-0.5 mb-3">
                   <span>group: <b className="text-gray-600 dark:text-dark-muted">{f.figure_key}</b></span>
                   <span>view: <b className="text-gray-600 dark:text-dark-muted">{f.view_key}</b></span>
                   <span>order: <b className="text-gray-600 dark:text-dark-muted">{f.sort_order}</b></span>
@@ -110,10 +137,13 @@ export const AtlasManager: React.FC = () => {
                     <Upload className="w-3 h-3" /> {t('common.edit', { defaultValue: 'Edit' })}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleDelete(f.slug)}
-                    className="flex items-center justify-center gap-1 px-2 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-500 rounded-lg text-[10px] font-black uppercase hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors"
+                    aria-label={t('common.delete')}
+                    title={t('common.delete')}
+                    className="flex items-center justify-center gap-1 px-2 py-1.5 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 rounded-lg text-[10px] font-black uppercase hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -172,6 +202,12 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
   const [error, setError] = useState<string | null>(null);
   const isEdit = !!figure;
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const idPrefix = useId();
+  const labelId = `${idPrefix}-label`;
+  const slugId = `${idPrefix}-slug`;
+  const figureKeyId = `${idPrefix}-figure-key`;
+  const viewKeyId = `${idPrefix}-view-key`;
+  const sortId = `${idPrefix}-sort`;
 
   // Derive existing groups / views from all figures for the dropdowns.
   const existingGroups = useMemo(
@@ -303,60 +339,60 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
   };
 
   const field = "w-full px-3 py-2 bg-gray-50 dark:bg-dark-bg border border-gray-100 dark:border-dark-border rounded-xl text-sm outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:text-dark-text";
-  const labelCls = "text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1 block";
+  const labelCls = "text-[10px] font-black uppercase text-muted-fg tracking-widest mb-1 block";
 
   return (
     <Modal open={isOpen} onOpenChange={(o) => !o && onClose()} title={isEdit ? t('anatomy.atlas_edit', { defaultValue: 'Edit Figure' }) : t('anatomy.atlas_add', { defaultValue: 'Add Figure' })} className="max-w-3xl">
       <div className="space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar pr-1">
-        {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm rounded-xl px-3 py-2">{error}</div>}
+        {error && <div className="bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 text-sm rounded-xl px-3 py-2">{error}</div>}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={labelCls}>{t('anatomy.atlas_label', { defaultValue: 'Label' })}</label>
-            <input className={field} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Male — Front" />
+            <label htmlFor={labelId} className={labelCls}>{t('anatomy.atlas_label', { defaultValue: 'Label' })}</label>
+            <input id={labelId} className={field} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Male — Front" />
           </div>
           {!isEdit && (
             <div>
-              <label className={labelCls}>{t('anatomy.atlas_slug', { defaultValue: 'Slug (optional)' })}</label>
-              <input className={field} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="man-front" />
+              <label htmlFor={slugId} className={labelCls}>{t('anatomy.atlas_slug', { defaultValue: 'Slug (optional)' })}</label>
+              <input id={slugId} className={field} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="man-front" />
             </div>
           )}
           <div>
-            <label className={labelCls}>{t('anatomy.atlas_figure_key', { defaultValue: 'Figure group' })}</label>
+            <label htmlFor={figureKeyId} className={labelCls}>{t('anatomy.atlas_figure_key', { defaultValue: 'Figure group' })}</label>
             {figureKeyNew ? (
               <div className="flex gap-2">
-                <input className={field} value={form.figure_key} onChange={(e) => setForm({ ...form, figure_key: e.target.value })} placeholder="new-group" autoFocus />
-                <button type="button" onClick={() => { setFigureKeyNew(false); setForm({ ...form, figure_key: existingGroups[0] ?? '' }); }} className="px-2 text-[10px] text-gray-400 hover:text-gray-600">list</button>
+                <input id={figureKeyId} className={field} value={form.figure_key} onChange={(e) => setForm({ ...form, figure_key: e.target.value })} placeholder="new-group" autoFocus />
+                <button type="button" onClick={() => { setFigureKeyNew(false); setForm({ ...form, figure_key: existingGroups[0] ?? '' }); }} className="px-2 text-[10px] text-muted-fg hover:text-gray-600">list</button>
               </div>
             ) : (
               <div className="flex gap-2">
-                <select className={field} value={form.figure_key} onChange={(e) => { if (e.target.value === '__new__') { setFigureKeyNew(true); setForm({ ...form, figure_key: '' }); } else setForm({ ...form, figure_key: e.target.value }); }}>
+                <select id={figureKeyId} aria-label={t('anatomy.atlas_figure_key')} className={field} value={form.figure_key} onChange={(e) => { if (e.target.value === '__new__') { setFigureKeyNew(true); setForm({ ...form, figure_key: '' }); } else setForm({ ...form, figure_key: e.target.value }); }}>
                   <option value="" disabled>Select…</option>
                   {existingGroups.map((g) => <option key={g} value={g}>{g}</option>)}
                   <option value="__new__">+ New group…</option>
                 </select>
                 {!existingGroups.includes(form.figure_key) && form.figure_key && (
-                  <button type="button" onClick={() => setFigureKeyNew(true)} className="px-2 text-[10px] text-gray-400 hover:text-gray-600">edit</button>
+                  <button type="button" onClick={() => setFigureKeyNew(true)} className="px-2 text-[10px] text-muted-fg hover:text-gray-600">edit</button>
                 )}
               </div>
             )}
           </div>
           <div>
-            <label className={labelCls}>{t('anatomy.atlas_view_key', { defaultValue: 'View' })}</label>
+            <label htmlFor={viewKeyId} className={labelCls}>{t('anatomy.atlas_view_key', { defaultValue: 'View' })}</label>
             {viewKeyNew ? (
               <div className="flex gap-2">
-                <input className={field} value={form.view_key} onChange={(e) => setForm({ ...form, view_key: e.target.value })} placeholder="new-view" autoFocus />
-                <button type="button" onClick={() => { setViewKeyNew(false); setForm({ ...form, view_key: existingViews[0] ?? '' }); }} className="px-2 text-[10px] text-gray-400 hover:text-gray-600">list</button>
+                <input id={viewKeyId} className={field} value={form.view_key} onChange={(e) => setForm({ ...form, view_key: e.target.value })} placeholder="new-view" autoFocus />
+                <button type="button" onClick={() => { setViewKeyNew(false); setForm({ ...form, view_key: existingViews[0] ?? '' }); }} className="px-2 text-[10px] text-muted-fg hover:text-gray-600">list</button>
               </div>
             ) : (
               <div className="flex gap-2">
-                <select className={field} value={form.view_key} onChange={(e) => { if (e.target.value === '__new__') { setViewKeyNew(true); setForm({ ...form, view_key: '' }); } else setForm({ ...form, view_key: e.target.value }); }}>
+                <select id={viewKeyId} aria-label={t('anatomy.atlas_view_key')} className={field} value={form.view_key} onChange={(e) => { if (e.target.value === '__new__') { setViewKeyNew(true); setForm({ ...form, view_key: '' }); } else setForm({ ...form, view_key: e.target.value }); }}>
                   <option value="" disabled>Select…</option>
                   {existingViews.map((v) => <option key={v} value={v}>{v}</option>)}
                   <option value="__new__">+ New view…</option>
                 </select>
                 {!existingViews.includes(form.view_key) && form.view_key && (
-                  <button type="button" onClick={() => setViewKeyNew(true)} className="px-2 text-[10px] text-gray-400 hover:text-gray-600">edit</button>
+                  <button type="button" onClick={() => setViewKeyNew(true)} className="px-2 text-[10px] text-muted-fg hover:text-gray-600">edit</button>
                 )}
               </div>
             )}
@@ -375,13 +411,13 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
               <div className="bg-gray-50 dark:bg-dark-bg rounded-xl p-1 shrink-0">
                 <img src={currentImageUrl} alt="current" className="h-20 w-auto object-contain" />
               </div>
-              <span className="text-[10px] text-gray-400">{t('anatomy.current_image_saved')}</span>
+              <span className="text-[10px] text-muted-fg">{t('anatomy.current_image_saved')}</span>
             </div>
           )}
           <div className="flex gap-2 mb-2 flex-wrap items-center">
-            <input ref={fileInputRef} type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            <input ref={fileInputRef} type="file" accept="image/png,image/webp,image/jpeg" aria-label={t('anatomy.atlas_upload')} className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
             {sourceUrl ? (
-              <span className="text-[10px] text-gray-400">
+              <span className="text-[10px] text-muted-fg">
                 {cropMode === 'original' ? 'original loaded — drag to re-crop'
                   : cropMode === 'current' ? 'current image loaded — drag to trim'
                   : cropMode === 'new' ? (croppedBlob ? `${(croppedBlob.size / 1024).toFixed(1)} KB cropped` : 'new image loaded — drag to crop')
@@ -390,6 +426,7 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
             ) : (
               <select
                 value=""
+                aria-label={t('anatomy.atlas_source_image')}
                 onChange={(e) => {
                   const v = e.target.value;
                   if (v === 'upload') fileInputRef.current?.click();
@@ -415,7 +452,7 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div><label className={labelCls}>{t('anatomy.atlas_sort', { defaultValue: 'Sort order' })}</label><input type="number" className={field} value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} /></div>
+          <div><label htmlFor={sortId} className={labelCls}>{t('anatomy.atlas_sort', { defaultValue: 'Sort order' })}</label><input id={sortId} type="number" aria-label={t('anatomy.atlas_sort')} className={field} value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} /></div>
           <div className="flex items-end pb-1">
             <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-dark-muted cursor-pointer">
               <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
@@ -426,10 +463,10 @@ const FigureForm: React.FC<FigureFormProps> = ({ isOpen, onClose, figure, onSave
       </div>
 
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="flex items-center gap-1.5 px-4 py-2 text-gray-500 rounded-xl text-xs font-black uppercase hover:bg-gray-100 dark:hover:bg-dark-bg transition-colors">
+        <button onClick={onClose} className="flex items-center gap-1.5 px-4 py-2 text-muted-fg rounded-xl text-xs font-black uppercase hover:bg-gray-100 dark:hover:bg-dark-bg transition-colors">
           <X className="w-3.5 h-3.5" /> {t('common.cancel', { defaultValue: 'Cancel' })}
         </button>
-        <button onClick={submit} disabled={saving} className="flex items-center gap-1.5 px-4 py-2 bg-blue-500 text-white rounded-xl text-xs font-black uppercase hover:bg-blue-600 transition-colors disabled:opacity-50">
+        <button onClick={submit} disabled={saving} className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-black uppercase hover:bg-blue-700 transition-colors disabled:opacity-50">
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           {t('common.save', { defaultValue: 'Save' })}
         </button>

@@ -9,6 +9,7 @@ import {
   type AIPricesResponse,
 } from '../../api/aiConfig';
 import { Button } from '../ui/Button';
+import { ScrollRegion } from '@neuronection/assistant-ui';
 
 import { formatNumber } from '../../lib/dateFormats';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,7 @@ function perMillion(micros: number): string {
 
 const WINDOWS = [7, 30, 90] as const;
 
-export function DataCostTab({ tenantId }: { tenantId?: string }) {
+export function DataCostTab({ tenantId, scope = 'tenant' }: { tenantId?: string; scope?: 'tenant' | 'global' }) {
   const { t } = useTranslation();
   const [costs, setCosts] = useState<AICostsResponse | null>(null);
   const [prices, setPrices] = useState<AIPricesResponse | null>(null);
@@ -31,6 +32,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const isGlobal = scope === 'global';
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     model: '',
@@ -45,8 +47,8 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
     setError('');
     try {
       const [costData, priceData] = await Promise.all([
-        getAICosts(windowDays, tenantId),
-        getAIPrices(tenantId),
+        getAICosts(windowDays, tenantId, scope),
+        getAIPrices(tenantId, scope),
       ]);
       setCosts(costData);
       setPrices(priceData);
@@ -55,7 +57,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
     } finally {
       setLoading(false);
     }
-  }, [tenantId, windowDays, t]);
+  }, [tenantId, scope, windowDays, t]);
 
   useEffect(() => {
     void load();
@@ -105,16 +107,20 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
   };
 
   if (loading) {
-    return <div className="py-10 text-center text-sm text-gray-500">{t('settings.cost_loading')}</div>;
+    return <div className="py-10 text-center text-sm text-muted-fg">{t('settings.cost_loading')}</div>;
   }
 
   return (
     <div className="space-y-6" data-testid="ai-data-cost">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-            <Coins className="h-5 w-5" />{t('settings.cost_title')}</h2>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
+            <Coins className="h-5 w-5" />{t('settings.cost_title')}
+            <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+              {isGlobal ? t('settings.cost_scope_global') : t('settings.cost_scope_tenant')}
+            </span>
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-fg">
             {t('settings.cost_intro')}
           </p>
         </div>
@@ -122,13 +128,13 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
           <div className="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
             {usd(totals.cost)}
           </div>
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-muted-fg">
             {totals.priced} priced · {totals.unpriced} unpriced
           </div>
         </div>
       </div>
 
-      {error && <p className="text-sm text-rose-600">{error}</p>}
+      {error && <p className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
 
       <div className="flex items-center gap-2">
         {WINDOWS.map((days) => (
@@ -147,9 +153,12 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+      <ScrollRegion
+        label={t('a11y.cost_breakdown')}
+        className="rounded-lg border border-gray-200 dark:border-gray-700"
+      >
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500 dark:bg-gray-800">
+          <thead className="bg-gray-50 text-left text-xs uppercase text-muted-fg dark:bg-gray-800">
             <tr>
               <th className="px-3 py-2">{t('settings.cost_provider')}</th>
               <th className="px-3 py-2">{t('settings.cost_model')}</th>
@@ -161,7 +170,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
           <tbody>
             {(costs?.rows ?? []).length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-gray-500">{t('settings.cost_empty')}</td>
+                <td colSpan={5} className="px-3 py-6 text-center text-muted-fg">{t('settings.cost_empty')}</td>
               </tr>
             ) : (
               costs!.rows.map((row) => (
@@ -173,7 +182,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
                   <td className="px-3 py-2 text-gray-900 dark:text-white">
                     {row.model}
                     {row.unpriced_calls > 0 && (
-                      <span className="ml-2 text-xs text-amber-600">
+                      <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">
                         {row.unpriced_calls} unpriced
                       </span>
                     )}
@@ -188,8 +197,13 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
+      {isGlobal ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
+          {t('settings.cost_global_notice')}
+        </div>
+      ) : (
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{t('settings.cost_overrides')}</h3>
@@ -245,9 +259,12 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
           </form>
         )}
 
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+        <ScrollRegion
+          label={t('a11y.cost_overrides')}
+          className="rounded-lg border border-gray-200 dark:border-gray-700"
+        >
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500 dark:bg-gray-800">
+            <thead className="bg-gray-50 text-left text-xs uppercase text-muted-fg dark:bg-gray-800">
               <tr>
                 <th className="px-3 py-2">{t('settings.cost_model')}</th>
                 <th className="px-3 py-2">{t('settings.cost_binding')}</th>
@@ -259,7 +276,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
             <tbody>
               {(prices?.overrides ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-gray-500">{t('settings.cost_no_overrides')}</td>
+                  <td colSpan={5} className="px-3 py-6 text-center text-muted-fg">{t('settings.cost_no_overrides')}</td>
                 </tr>
               ) : (
                 prices!.overrides.map((row) => (
@@ -268,7 +285,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
                     className="border-t border-gray-100 dark:border-gray-800"
                   >
                     <td className="px-3 py-2 text-gray-900 dark:text-white">{row.model}</td>
-                    <td className="px-3 py-2 text-gray-500">
+                    <td className="px-3 py-2 text-muted-fg">
                       {row.provider_key ?? row.provider_ref ?? 'tenant default'}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
@@ -282,7 +299,7 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
                         type="button"
                         aria-label={`Delete price override for ${row.model}`}
                         onClick={() => void remove(row.id)}
-                        className="text-gray-400 hover:text-rose-600"
+                        className="text-muted-fg hover:text-rose-600"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -292,8 +309,9 @@ export function DataCostTab({ tenantId }: { tenantId?: string }) {
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </div>
+      )}
     </div>
   );
 }

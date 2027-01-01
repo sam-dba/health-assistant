@@ -259,13 +259,17 @@ async def run_sync(
     from app.services.integration.integration_ingest import (
         IngestReport,
     )
-    from app.services.integration.integration_sync_state import flush as flush_cursors
     from app.services.integration.integration_sync_state import (
+        CIRCUIT_MANUAL_PROBE_INTERVAL_SECONDS,
+        CIRCUIT_STATE_OPEN,
         hydrate,
+        integration_circuit_snapshot,
         record_failure,
         record_success,
+        reset_failure_state,
         restore_identity,
     )
+    from app.services.integration.integration_sync_state import flush as flush_cursors
 
     started = _now()
     acquired, lock_key = await _try_acquire_lock(integration.id)
@@ -291,6 +295,77 @@ async def run_sync(
         # any pull: a revoked/unreadable slot fails closed (typed ``auth``)
         # instead of syncing unauthenticated.
         await hydrate(db, integration)
+        # Circuit breaker is derived from the existing sync-state rows
+        # (``consecutive_failures`` + ``next_retry_at``). Scheduled/background
+        # runs skip while the breaker is OPEN with a typed reason; a manual
+        # Sync Now is an explicit probe (the Redis lock still serialises it,
+        # and a minimum probe interval throttles operator hammering) and a
+        # success resets the failure streak on every sync-state row while
+        # preserving cursor values.
+        circuit = await integration_circuit_snapshot(db, integration, now=started)
+        if circuit["state"] == CIRCUIT_STATE_OPEN:
+            if source != "manual":
+                logger.info(
+                    "Skipping sync for %s: circuit breaker open until %s",
+                    integration.provider,
+                    circuit["open_until"],
+                )
+                return SyncResult(
+                    status="skipped",
+                    error=(
+                        "Circuit breaker is open; retries are paused until the cooldown elapses."
+                    ),
+                    error_type="circuit_open",
+                    started_at=started,
+                    completed_at=_now(),
+                )
+            last_error_at = circuit["last_error_at"]
+            if last_error_at is not None:
+                elapsed = (started - last_error_at).total_seconds()
+                if elapsed < CIRCUIT_MANUAL_PROBE_INTERVAL_SECONDS:
+                    logger.info(
+                        "Manual sync probe for %s throttled (%.1fs since last failure)",
+                        integration.provider,
+                        elapsed,
+                    )
+                    return SyncResult(
+                        status="skipped",
+                        error=(
+                            "Manual sync probe is throttled while the circuit breaker is "
+                            "open; try again after the probe interval."
+                        ),
+                        error_type="circuit_probe_throttled",
+                        started_at=started,
+                        completed_at=_now(),
+                    )
+        from app.services.integration import catalog_service
+
+        try:
+            await catalog_service.require_runtime_consent(
+                db,
+                user_id=integration.user_id,
+                tenant_id=integration.tenant_id,
+                provider=integration.provider,
+                integration_id=integration.id,
+            )
+        except catalog_service.CatalogServiceError as exc:
+            if exc.code == "consent_required":
+                missing = list(exc.details.get("missingCapabilities") or [])
+                await db.rollback()
+                await restore_identity(db, integration)
+                return SyncResult(
+                    status="skipped",
+                    error=(
+                        "Consent is required for all declared capabilities before syncing "
+                        "this integration."
+                    ),
+                    error_type="consent_required",
+                    started_at=started,
+                    completed_at=_now(),
+                    missing_capabilities=missing,
+                )
+            logger.error("Runtime consent check failed for %s: %s", integration.provider, exc)
+            raise
         await require_credentials(db, integration)
         from app.services.integration.integration_principals import (
             provision_for_integration,
@@ -348,17 +423,19 @@ async def run_sync(
                 f"{len(ingest_report.mapping_gaps)} observation(s) stored raw "
                 f"(no catalog mapping): {gap_codes}"
             )[:2000]
-        elif ingest_report.rejected:
+        elif ingest_report.rejected or ingest_report.has_possible_duplicates:
             error_msg = ingest_report.summary()
         else:
             error_msg = None
 
         # Persist buffered cursors and stamp typed per-stream health in the
         # same transaction as the data. A success resets the failure streak
-        # and clears the retry gate on every stream that ran this cycle.
+        # and clears the retry gate on every sync-state row of the instance
+        # (keyed provider cursor rows included; cursor values are preserved).
         await flush_cursors(db, integration)
         for stream_name in attempts:
             await record_success(db, integration, stream_name)
+        await reset_failure_state(db, integration)
 
         completed = _now()
         sync_log = IntegrationSyncLog(
@@ -429,7 +506,19 @@ async def run_sync(
             await _debug(
                 "Auth Error", {"code": e.code, "detail": e.detail, "source": source}, level="error"
             )
+            # Only the transition is a new revocation; a repeat failure while
+            # already ERROR is not a second one (and is deduped below too).
+            transitioning_to_error = integration.status != IntegrationStatus.ERROR
             integration.status = IntegrationStatus.ERROR
+            # W3.4: a terminal auth failure closes the credential's share
+            # links in the same transaction as the status change.
+            from app.services.clinical.share_link_service import (
+                revoke_share_links_for_integration,
+            )
+
+            await revoke_share_links_for_integration(
+                db, integration_id=integration.id, tenant_id=integration.tenant_id
+            )
             await record_failure(db, integration, error_class)
             _write_failed_log(
                 db,
@@ -440,6 +529,18 @@ async def run_sync(
                 error_class=error_class,
             )
             await db.commit()
+            if transitioning_to_error and integration.patient_id is not None:
+                # W3.0.14 residual: a terminal auth failure means the device's
+                # connector stopped working; tell the owner with the same typed
+                # integration_revoked intent a delete/disable emits so the app
+                # does not go stale silently. Deduped by connection subject.
+                from app.services.notifications.revocation_signal import emit_access_revoked
+
+                await emit_access_revoked(
+                    tenant_id=integration.tenant_id,
+                    patient_id=integration.patient_id,
+                    connection_id=integration.id,
+                )
             return SyncResult(
                 status="failed",
                 error=e.detail,

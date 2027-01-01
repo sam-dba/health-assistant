@@ -5,11 +5,11 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to create release from (e.g. v0.3.0-rc.2)'
-        required: true
-        type: string
+    # Manual re-trigger for a failed or missed tag run: dispatch with
+    # --ref vX.Y.Z. The tag is read from github.ref_name (the family
+    # tag-release workflow calls plain `gh workflow run release.yml --ref
+    # <tag>`); a required input is not portable across the product repos and
+    # broke that dispatch for this repo.
 
 # One release pipeline at a time: two tags must never race the latest alias.
 concurrency:
@@ -111,7 +111,7 @@ jobs:
       # leaves the release a draft and releases/latest still pointing at
       # the previous release — never a half-empty public one.
       - name: Create the release as a draft (assets attach before publish)
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           name: ${{ steps.tag.outputs.name }}
@@ -177,10 +177,20 @@ jobs:
           ATTEMPT=0
           while :; do
             ATTEMPT=$((ATTEMPT + 1))
-            RUN="$(gh api "repos/${GH_REPO}/actions/workflows/docker-publish.yml/runs?head_sha=${SHA}&event=push&per_page=1")"
-            RUN_ID="$(jq -r '.workflow_runs[0].id // ""' <<<"$RUN")"
-            STATUS="$(jq -r '.workflow_runs[0].status // ""' <<<"$RUN")"
-            CONCLUSION="$(jq -r '.workflow_runs[0].conclusion // ""' <<<"$RUN")"
+            # Only a run built FROM THE TAG is acceptable: its semver tags make
+            # the manifest name `:<version>@sha256:…`. A same-commit `main` push
+            # run exists too, but its refs are branch refs (`:main@…`) and the
+            # post-publish smoke refuses those in a published release — that is
+            # exactly how rc.5 shipped with a branch-ref manifest. The tag build
+            # is dispatched by tag-release.yml (a GITHUB_TOKEN tag push does not
+            # fire `on: push`); older tags built by a native tag push match too.
+            RUN="$(gh api "repos/${GH_REPO}/actions/workflows/docker-publish.yml/runs?head_sha=${SHA}&per_page=20")"
+            PICK="$(jq -r --arg tag "$TAG" '
+              .workflow_runs
+              | map(select(.head_branch == $tag))
+              | first
+              | [(.id // ""), (.status // ""), (.conclusion // "")] | @tsv' <<<"$RUN")"
+            IFS=$'\t' read -r RUN_ID STATUS CONCLUSION <<<"${PICK:-$'\t\t'}"
             NOW="$(date +%s)"
 
             if [ "$CONCLUSION" = "success" ]; then

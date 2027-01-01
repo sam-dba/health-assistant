@@ -31,6 +31,14 @@ import pytest
 from app.api.v1.endpoints import integrations as integrations_endpoint
 from app.api.v1.endpoints.integrations import _resolve_secret_field
 
+
+@pytest.fixture(autouse=True)
+def _bypass_runtime_consent(monkeypatch):
+    monkeypatch.setattr(
+        integrations_endpoint, "_guard_runtime_consent", AsyncMock(return_value=None)
+    )
+
+
 PLAINTEXT_SECRET = "topsecret-topsecret"  # >= 16 chars (config-flow minimum)
 
 
@@ -138,6 +146,7 @@ async def test_api_proxy_verifies_signature_against_decrypted_secret():
     integration = MagicMock()
     integration.id = integration_id
     integration.provider = "health_assistant_bridge"
+    integration.status = "ACTIVE"
     integration.tenant_id = uuid4()
     integration.user_config = {"api_secret": encrypted_wrapper, "instance_name": "ext"}
 

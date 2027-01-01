@@ -34,6 +34,7 @@ Pins:
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -47,7 +48,7 @@ from sqlalchemy.pool import NullPool
 from app.core import tenant_context
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.tenant_context import tenant_scope
+from app.core.tenant_context import tenant_scope, user_scope
 
 APP_ROLE = "neuronection_health_app"
 
@@ -60,11 +61,13 @@ NO_POLICY_EXCEPTIONS = {
     "anatomy_figures": "global figure catalog, no tenant column",
     "ai_task_defs": "global AI task vocabulary, no tenant column",
     "biomarker_states": "global state vocabulary, no tenant column",
+    "catalog_entry_versions": "instance-scope bundled content versions, no tenant column",
     "checkpoint_blobs": "runtime-managed langgraph table, no tenant column",
     "checkpoint_migrations": "runtime-managed langgraph table, no tenant column",
     "checkpoint_writes": "runtime-managed langgraph table, no tenant column",
     "checkpoints": "runtime-managed langgraph table, no tenant column",
     "instance_settings": "instance-scope settings, no tenant column",
+    "integration_catalog_state": "instance-scope catalog source/cache, no tenant column",
     "proposal_kinds": "family proposal-kind vocabulary, no tenant column",
     "retention_policies": "instance-scope retention windows, no tenant column",
     "system_integrations": "instance-scope integrations, no tenant column",
@@ -269,6 +272,104 @@ async def _chat_thread(tenant_id: uuid.UUID, title: str) -> tuple[uuid.UUID, uui
     return session_id, message_id
 
 
+async def _seed_persona(
+    *,
+    scope: str,
+    key: str,
+    tenant_id: uuid.UUID | None = None,
+    user_id: uuid.UUID | None = None,
+    status: str = "published",
+) -> uuid.UUID:
+    """Insert one persona through the owner pool (RLS-bypassing fixture)."""
+    persona_id = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                "INSERT INTO ai_personas (id, key, scope, tenant_id, user_id, name, "
+                "name_normalized, description, icon, accent, status, copyable) "
+                "VALUES (:id, :key, :scope, :tenant_id, :user_id, :name, :name, '', "
+                "'sparkles', 'neutral', :status, true)"
+            ),
+            {
+                "id": str(persona_id),
+                "key": key,
+                "scope": scope,
+                "tenant_id": str(tenant_id) if tenant_id else None,
+                "user_id": str(user_id) if user_id else None,
+                "name": key.replace("-", " "),
+                "status": status,
+            },
+        )
+        await session.commit()
+    return persona_id
+
+
+async def _seed_persona_version(persona_id: uuid.UUID, version: int = 1) -> uuid.UUID:
+    version_id = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                "INSERT INTO ai_persona_versions (id, persona_id, version, "
+                "default_locale, prompt_template, template_engine, variables_schema, "
+                "response_language, language_notes, generation_config, content_hash) "
+                "VALUES (:id, :persona_id, :version, 'en', '', 'restricted', "
+                "'{}'::jsonb, 'auto', '', '{}'::jsonb, :hash)"
+            ),
+            {
+                "id": str(version_id),
+                "persona_id": str(persona_id),
+                "version": version,
+                "hash": hashlib.sha256(f"{persona_id}:{version}".encode()).hexdigest(),
+            },
+        )
+        await session.commit()
+    return version_id
+
+
+async def _persona_count(session, persona_id: uuid.UUID) -> int:
+    result = await session.execute(
+        text("SELECT count(*) FROM ai_personas WHERE id = :id"), {"id": str(persona_id)}
+    )
+    return int(result.scalar_one())
+
+
+async def _persona_version_count(session, version_id: uuid.UUID) -> int:
+    result = await session.execute(
+        text("SELECT count(*) FROM ai_persona_versions WHERE id = :id"), {"id": str(version_id)}
+    )
+    return int(result.scalar_one())
+
+
+def test_user_guc_is_a_contextvar_and_resets():
+    """``app.user_id`` is scoped exactly like the other GUC contextvars."""
+    user_id = uuid.uuid4()
+    tenant_id = uuid.uuid4()
+    with user_scope(tenant_id, user_id):
+        assert tenant_context.current_user_id() == user_id
+    assert tenant_context.current_user_id() is None
+    with tenant_scope(tenant_id):
+        assert tenant_context.current_user_id() is None
+    with tenant_context.system_scope("rls:user-guc"):
+        assert tenant_context.current_user_id() is None
+    tenant_context.clear()
+    assert tenant_context.current_user_id() is None
+
+
+async def test_user_guc_is_transaction_local(app_session):
+    """A pooled connection never carries ``app.user_id`` past commit."""
+    user_id = uuid.uuid4()
+    tenant_id = uuid.uuid4()
+    with user_scope(tenant_id, user_id):
+        async with app_session.begin():
+            result = await app_session.execute(text("SELECT current_setting('app.user_id', true)"))
+            assert result.scalar_one() == str(user_id)
+
+    tenant_context.clear()
+    async with app_session.begin():
+        result = await app_session.execute(text("SELECT current_setting('app.user_id', true)"))
+        assert result.scalar_one() in ("", None)
+
+
 # ---------------------------------------------------------------------------
 # Raw-session inventory
 # ---------------------------------------------------------------------------
@@ -319,6 +420,14 @@ def test_inventory_every_tenant_table_has_a_policy(owner_sync_engine):
 POLICY_CHILDREN = frozenset(
     {
         "ai_models",
+        "ai_persona_drafts",
+        "ai_persona_locales",
+        "ai_persona_skill_defaults",
+        "ai_persona_tool_rules",
+        "ai_persona_versions",
+        "ai_skill_pack_locales",
+        "ai_skill_pack_versions",
+        "ai_tool_policies",
         "auth_sessions",
         "biomarker_allowed_states",
         "biomarker_reference_ranges",
@@ -501,6 +610,278 @@ async def test_guc_unset_returns_zero_rows(app_session):
     tenant_context.clear()
     async with app_session.begin():
         assert await _document_count(app_session, doc_a) == 0
+
+
+# ---------------------------------------------------------------------------
+# Persona scope wall (plan 87c §4.3)
+# ---------------------------------------------------------------------------
+
+
+async def test_user_persona_is_owner_only(app_session):
+    """Private prompt text is invisible to another user even in the tenant."""
+    tenant_a = await _seed_tenant(name="rls-persona-owner-a")
+    tenant_b = await _seed_tenant(name="rls-persona-owner-b")
+    user_a = await _seed_user(tenant_a)
+    user_a2 = await _seed_user(tenant_a)
+    user_b = await _seed_user(tenant_b)
+    persona = await _seed_persona(
+        scope="user", key="owner-private", tenant_id=tenant_a, user_id=user_a
+    )
+    version = await _seed_persona_version(persona)
+
+    with user_scope(tenant_a, user_a):
+        async with app_session.begin():
+            assert await _persona_count(app_session, persona) == 1
+            assert await _persona_version_count(app_session, version) == 1
+
+    # Same tenant, different user — hidden (the P0.4 requirement).
+    with user_scope(tenant_a, user_a2):
+        async with app_session.begin():
+            assert await _persona_count(app_session, persona) == 0
+            assert await _persona_version_count(app_session, version) == 0
+
+    # Tenant-only context (no app.user_id) — hidden.
+    with tenant_scope(tenant_a):
+        async with app_session.begin():
+            assert await _persona_count(app_session, persona) == 0
+
+    # SYSTEM_ADMIN / system context with no app.user_id — hidden (no support read).
+    with tenant_context.system_scope("rls:persona-support"):
+        async with app_session.begin():
+            assert await _persona_count(app_session, persona) == 0
+            assert await _persona_version_count(app_session, version) == 0
+
+    # Another tenant's owner — hidden.
+    with user_scope(tenant_b, user_b):
+        async with app_session.begin():
+            assert await _persona_count(app_session, persona) == 0
+
+    tenant_context.clear()
+
+
+async def test_persona_scope_reads_and_writes(app_session):
+    """Tenant rows are tenant-visible; system rows are read-only to tenants."""
+    tenant_a = await _seed_tenant(name="rls-persona-scope-a")
+    tenant_b = await _seed_tenant(name="rls-persona-scope-b")
+    user_a = await _seed_user(tenant_a)
+    tenant_persona = await _seed_persona(scope="tenant", key="tenant-visible", tenant_id=tenant_a)
+    system_persona = await _seed_persona(scope="system", key="system-visible")
+    other_persona = await _seed_persona(scope="tenant", key="tenant-other", tenant_id=tenant_b)
+
+    with tenant_scope(tenant_a):
+        async with app_session.begin():
+            assert await _persona_count(app_session, tenant_persona) == 1
+            assert await _persona_count(app_session, system_persona) == 1
+            assert await _persona_count(app_session, other_persona) == 0
+
+    with tenant_scope(tenant_b):
+        async with app_session.begin():
+            assert await _persona_count(app_session, tenant_persona) == 0
+            assert await _persona_count(app_session, system_persona) == 1
+
+    # The system actor may read tenant rows for operations (Q2 read rule).
+    with tenant_context.system_scope("rls:persona-ops"):
+        async with app_session.begin():
+            assert await _persona_count(app_session, tenant_persona) == 1
+            assert await _persona_count(app_session, system_persona) == 1
+
+    # A tenant may write its own tenant row (role checks live at the handler).
+    own_key = f"tenant-written-{uuid.uuid4().hex[:8]}"
+    with tenant_scope(tenant_a):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_personas (id, key, scope, tenant_id, user_id, name, "
+                    "name_normalized, description, copyable) VALUES (:id, :key, 'tenant', "
+                    ":tenant_id, NULL, 'Written', :key, '', true)"
+                ),
+                {"id": str(uuid.uuid4()), "key": own_key, "tenant_id": str(tenant_a)},
+            )
+
+    # A tenant cannot mint a system row.
+    with pytest.raises(DBAPIError), tenant_scope(tenant_a):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_personas (id, key, scope, tenant_id, user_id, name, "
+                    "name_normalized, description, copyable) VALUES (:id, :key, 'system', "
+                    "NULL, NULL, 'Evil', :key, '', true)"
+                ),
+                {"id": str(uuid.uuid4()), "key": f"evil-system-{uuid.uuid4().hex[:8]}"},
+            )
+
+    # A tenant cannot forge a user row without the owner's app.user_id.
+    with pytest.raises(DBAPIError), tenant_scope(tenant_a):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_personas (id, key, scope, tenant_id, user_id, name, "
+                    "name_normalized, description, copyable) VALUES (:id, :key, 'user', "
+                    ":tenant_id, :user_id, 'Forged', :key, '', true)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "key": f"forged-user-{uuid.uuid4().hex[:8]}",
+                    "tenant_id": str(tenant_a),
+                    "user_id": str(user_a),
+                },
+            )
+
+    tenant_context.clear()
+
+
+async def test_persona_children_require_writable_parent(app_session):
+    """Child INSERTs repeat the parent's writable predicate, not just EXISTS."""
+    tenant_a = await _seed_tenant(name="rls-persona-child-a")
+    user_a = await _seed_user(tenant_a)
+    user_b = await _seed_user(tenant_a)
+    system_persona = await _seed_persona(scope="system", key="child-system")
+    user_persona = await _seed_persona(
+        scope="user", key="child-user", tenant_id=tenant_a, user_id=user_a
+    )
+
+    # A tenant cannot insert a version under a system persona.
+    with pytest.raises(DBAPIError), tenant_scope(tenant_a):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_persona_versions (id, persona_id, version, "
+                    "default_locale, prompt_template, template_engine, variables_schema, "
+                    "response_language, language_notes, generation_config, content_hash) "
+                    "VALUES (:id, :persona_id, 1, 'en', '', 'restricted', '{}'::jsonb, "
+                    "'auto', '', '{}'::jsonb, :hash)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "persona_id": str(system_persona),
+                    "hash": "a" * 64,
+                },
+            )
+
+    # Another user cannot insert under user A's persona.
+    with pytest.raises(DBAPIError), user_scope(tenant_a, user_b):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_persona_versions (id, persona_id, version, "
+                    "default_locale, prompt_template, template_engine, variables_schema, "
+                    "response_language, language_notes, generation_config, content_hash) "
+                    "VALUES (:id, :persona_id, 2, 'en', '', 'restricted', '{}'::jsonb, "
+                    "'auto', '', '{}'::jsonb, :hash)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "persona_id": str(user_persona),
+                    "hash": "b" * 64,
+                },
+            )
+
+    # The owner can write their own persona's children.
+    own_version = uuid.uuid4()
+    with user_scope(tenant_a, user_a):
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_persona_versions (id, persona_id, version, "
+                    "default_locale, prompt_template, template_engine, variables_schema, "
+                    "response_language, language_notes, generation_config, content_hash) "
+                    "VALUES (:id, :persona_id, 3, 'en', '', 'restricted', '{}'::jsonb, "
+                    "'auto', '', '{}'::jsonb, :hash)"
+                ),
+                {
+                    "id": str(own_version),
+                    "persona_id": str(user_persona),
+                    "hash": "c" * 64,
+                },
+            )
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_persona_tool_rules (id, version_id, tool_key, mode) "
+                    "VALUES (:id, :version_id, 'get_patient_summary', 'deny')"
+                ),
+                {"id": str(uuid.uuid4()), "version_id": str(own_version)},
+            )
+        async with app_session.begin():
+            await app_session.execute(
+                text(
+                    "INSERT INTO ai_persona_locales (id, version_id, locale, revision, "
+                    "name, description, language_notes, status, source, source_hash, "
+                    "content_hash) VALUES (:id, :version_id, 'en', 1, 'Name', '', '', "
+                    "'published', 'authored', :hash, :hash)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "version_id": str(own_version),
+                    "hash": "d" * 64,
+                },
+            )
+
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            text("SELECT count(*) FROM ai_persona_versions WHERE persona_id = :id"),
+            {"id": str(user_persona)},
+        )
+        assert int(result.scalar_one()) >= 1
+
+    tenant_context.clear()
+
+
+async def test_persona_drafts_require_writable_parent(app_session):
+    """0049 draft rows follow the parent persona's scoped read/write wall."""
+    tenant_a = await _seed_tenant(name="rls-persona-draft-a")
+    tenant_b = await _seed_tenant(name="rls-persona-draft-b")
+    user_a = await _seed_user(tenant_a)
+    user_b = await _seed_user(tenant_a)
+    tenant_persona = await _seed_persona(scope="tenant", key="draft-tenant", tenant_id=tenant_a)
+    user_persona = await _seed_persona(
+        scope="user", key="draft-user", tenant_id=tenant_a, user_id=user_a
+    )
+    other_persona = await _seed_persona(scope="tenant", key="draft-other", tenant_id=tenant_b)
+
+    def _insert_draft(session, persona_id):
+        return session.execute(
+            text(
+                "INSERT INTO ai_persona_drafts (id, persona_id, revision, name, "
+                "description, icon, accent, tags) VALUES (:id, :persona_id, 1, "
+                "'Draft', '', 'sparkles', 'neutral', '[]'::jsonb)"
+            ),
+            {"id": str(uuid.uuid4()), "persona_id": str(persona_id)},
+        )
+
+    # The owner can stage a draft on their own persona.
+    with user_scope(tenant_a, user_a):
+        async with app_session.begin():
+            await _insert_draft(app_session, user_persona)
+    # Another user cannot read or write it.
+    with user_scope(tenant_a, user_b):
+        async with app_session.begin():
+            count = (
+                await app_session.execute(
+                    text("SELECT count(*) FROM ai_persona_drafts WHERE persona_id = :id"),
+                    {"id": str(user_persona)},
+                )
+            ).scalar_one()
+            assert int(count) == 0
+    # Tenant A can stage a draft on its own tenant persona, not tenant B's.
+    with tenant_scope(tenant_a):
+        async with app_session.begin():
+            await _insert_draft(app_session, tenant_persona)
+    with pytest.raises(DBAPIError), tenant_scope(tenant_a):
+        async with app_session.begin():
+            await _insert_draft(app_session, other_persona)
+    tenant_context.clear()
+
+
+async def test_unset_guc_sees_no_personas(app_session):
+    tenant_a = await _seed_tenant(name="rls-persona-unset")
+    tenant_persona = await _seed_persona(scope="tenant", key="unset-tenant", tenant_id=tenant_a)
+    system_persona = await _seed_persona(scope="system", key="unset-system")
+
+    tenant_context.clear()
+    async with app_session.begin():
+        assert await _persona_count(app_session, tenant_persona) == 0
+        assert await _persona_count(app_session, system_persona) == 0
 
 
 async def test_cross_tenant_insert_fails(app_session):
@@ -1762,3 +2143,407 @@ async def test_webauthn_credential_policies(app_session):
                 {"a": str(tenant_a), "b": str(tenant_b)},
             )
             await session.commit()
+
+
+async def _seed_tenant_concept(tenant_id: uuid.UUID) -> uuid.UUID:
+    from app.models import Concept
+
+    concept_id = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        session.add(
+            Concept(
+                id=concept_id,
+                slug=f"rls-{concept_id}",
+                name="probe",
+                primary_kind="specialty",
+                scope="tenant",
+                tenant_id=tenant_id,
+            )
+        )
+        await session.commit()
+    return concept_id
+
+
+def _insert_user_provenance(session, entity_id: uuid.UUID):
+    return _insert_packless_provenance(session, "concept", entity_id)
+
+
+def _insert_packless_provenance(
+    session, entity_type: str, entity_id: uuid.UUID, prov_id: uuid.UUID | None = None
+):
+    return session.execute(
+        text(
+            "INSERT INTO seed_item_provenance (id, entity_type, entity_id, state, "
+            "user_modified) VALUES (:id, :entity_type, :entity_id, 'active', true)"
+        ),
+        {
+            "id": str(prov_id or uuid.uuid4()),
+            "entity_type": entity_type,
+            "entity_id": str(entity_id),
+        },
+    )
+
+
+async def _provenance_count(session, entity_id: uuid.UUID) -> int:
+    result = await session.execute(
+        text("SELECT count(*) FROM seed_item_provenance WHERE entity_id = :id"),
+        {"id": str(entity_id)},
+    )
+    return int(result.scalar_one())
+
+
+async def _drop_probe_rows(tenant_ids, entity_ids) -> None:
+    async with AsyncSessionLocal() as session:
+        for entity_id in entity_ids:
+            await session.execute(
+                text("DELETE FROM seed_item_provenance WHERE entity_id = :id"),
+                {"id": str(entity_id)},
+            )
+        for tenant_id in tenant_ids:
+            await session.execute(
+                text("DELETE FROM tenants WHERE id = :id"), {"id": str(tenant_id)}
+            )
+        await session.commit()
+
+
+async def test_user_created_provenance_follows_its_catalog_row(app_session):
+    """A pack-less provenance row (the user_modified freeze on a hand-made item)
+    is reachable exactly where its catalog row is."""
+    tenant_a = await _seed_tenant(name="rls-prov-a")
+    tenant_b = await _seed_tenant(name="rls-prov-b")
+    concept_a = await _seed_tenant_concept(tenant_a)
+    missing = uuid.uuid4()
+    try:
+        with tenant_scope(tenant_a):
+            async with app_session.begin():
+                await _insert_user_provenance(app_session, concept_a)
+            async with app_session.begin():
+                assert await _provenance_count(app_session, concept_a) == 1
+        with tenant_scope(tenant_b):
+            async with app_session.begin():
+                assert await _provenance_count(app_session, concept_a) == 0
+            with pytest.raises(DBAPIError):
+                async with app_session.begin():
+                    await _insert_user_provenance(app_session, concept_a)
+        with tenant_scope(tenant_a), pytest.raises(DBAPIError):
+            async with app_session.begin():
+                await _insert_user_provenance(app_session, missing)
+    finally:
+        tenant_context.clear()
+        await _drop_probe_rows([tenant_a, tenant_b], [concept_a, missing])
+
+
+async def test_tenant_catalog_create_succeeds_under_rls(app_session):
+    """The human write path (create, audit commit, user_modified freeze) as the
+    runtime role: the create must not fail on its own provenance row."""
+    from types import SimpleNamespace
+
+    from app.schemas.concept import ConceptCreate
+    from app.services.catalog import catalog_write_service
+
+    tenant_a = await _seed_tenant(name="rls-prov-create")
+    user_a = await _seed_user(tenant_a, role="ADMIN")
+    actor = SimpleNamespace(user_id=user_a, tenant_id=tenant_a, role="ADMIN")
+    created = None
+    try:
+        with user_scope(tenant_a, user_a):
+            data = await catalog_write_service.create_concept(
+                app_session,
+                actor,
+                ConceptCreate(
+                    slug=f"rls-specialty-{uuid.uuid4()}",
+                    name="Probe Specialty",
+                    kinds=["specialty"],
+                    tenant_scoped=True,
+                ),
+            )
+            created = uuid.UUID(str(data["id"]))
+            async with app_session.begin():
+                result = await app_session.execute(
+                    text(
+                        "SELECT user_modified FROM seed_item_provenance "
+                        "WHERE entity_type = 'concept' AND entity_id = :id"
+                    ),
+                    {"id": str(created)},
+                )
+                assert result.scalar_one() is True
+    finally:
+        tenant_context.clear()
+        await _drop_probe_rows([tenant_a], [created] if created else [])
+
+
+async def test_packless_provenance_writes_follow_tenant_ownership(app_session):
+    """A tenant may write its own pack-less rows but never update or delete the
+    visible pack-less rows of a shared system catalog item or global vocabulary."""
+    from app.models import Concept
+    from app.models.biomarker_model import Unit
+
+    tenant_a = await _seed_tenant(name="rls-prov-owned")
+    concept_a = await _seed_tenant_concept(tenant_a)
+    system_concept = uuid.uuid4()
+    unit_id = uuid.uuid4()
+    system_prov = uuid.uuid4()
+    unit_prov = uuid.uuid4()
+    async with AsyncSessionLocal() as owner:
+        owner.add(
+            Concept(
+                id=system_concept,
+                slug=f"rls-system-{system_concept}",
+                name="System probe",
+                primary_kind="specialty",
+                scope="system",
+                tenant_id=None,
+            )
+        )
+        owner.add(Unit(id=unit_id, symbol=f"rls-unit-{unit_id}", name="RLS unit"))
+        await owner.flush()
+        await owner.execute(
+            text(
+                "INSERT INTO seed_item_provenance "
+                "(id, entity_type, entity_id, state, user_modified) "
+                "VALUES (:id, 'concept', :entity_id, 'active', true)"
+            ),
+            {"id": str(system_prov), "entity_id": str(system_concept)},
+        )
+        await owner.execute(
+            text(
+                "INSERT INTO seed_item_provenance "
+                "(id, entity_type, entity_id, state, user_modified) "
+                "VALUES (:id, 'unit', :entity_id, 'active', true)"
+            ),
+            {"id": str(unit_prov), "entity_id": str(unit_id)},
+        )
+        await owner.commit()
+    try:
+        with tenant_scope(tenant_a):
+            async with app_session.begin():
+                inserted = await app_session.execute(
+                    text(
+                        "INSERT INTO seed_item_provenance (id, entity_type, entity_id, state, "
+                        "user_modified) VALUES (:id, 'concept', :entity_id, 'active', true)"
+                    ),
+                    {"id": str(uuid.uuid4()), "entity_id": str(concept_a)},
+                )
+                assert inserted.rowcount == 1
+                updated = await app_session.execute(
+                    text(
+                        "UPDATE seed_item_provenance SET user_modified = true WHERE entity_id = :id"
+                    ),
+                    {"id": str(concept_a)},
+                )
+                assert updated.rowcount == 1
+                assert await _provenance_count(app_session, system_concept) == 1
+                assert await _provenance_count(app_session, unit_id) == 1
+                deleted = await app_session.execute(
+                    text("DELETE FROM seed_item_provenance WHERE id IN (:a, :b)"),
+                    {"a": str(system_prov), "b": str(unit_prov)},
+                )
+                assert deleted.rowcount == 0
+                changed = await app_session.execute(
+                    text(
+                        "UPDATE seed_item_provenance SET user_modified = false WHERE id IN (:a, :b)"
+                    ),
+                    {"a": str(system_prov), "b": str(unit_prov)},
+                )
+                assert changed.rowcount == 0
+            with pytest.raises(DBAPIError):
+                async with app_session.begin():
+                    await _insert_user_provenance(app_session, system_concept)
+            with pytest.raises(DBAPIError):
+                async with app_session.begin():
+                    await app_session.execute(
+                        text(
+                            "INSERT INTO seed_item_provenance (id, entity_type, entity_id, state, "
+                            "user_modified) VALUES (:id, 'unit', :entity_id, 'active', true)"
+                        ),
+                        {"id": str(uuid.uuid4()), "entity_id": str(unit_id)},
+                    )
+            with pytest.raises(DBAPIError):
+                async with app_session.begin():
+                    await app_session.execute(
+                        text(
+                            "INSERT INTO seed_item_provenance (id, entity_type, entity_id, state, "
+                            "user_modified) VALUES (:id, 'unknown', :entity_id, 'active', true)"
+                        ),
+                        {"id": str(uuid.uuid4()), "entity_id": str(uuid.uuid4())},
+                    )
+    finally:
+        tenant_context.clear()
+        async with AsyncSessionLocal() as owner:
+            await owner.execute(
+                text("DELETE FROM seed_item_provenance WHERE id IN (:a, :b)"),
+                {"a": str(system_prov), "b": str(unit_prov)},
+            )
+            await owner.execute(
+                text("DELETE FROM seed_item_provenance WHERE entity_id IN (:a, :b)"),
+                {"a": str(concept_a), "b": str(system_concept)},
+            )
+            await owner.execute(
+                text("DELETE FROM concepts WHERE id IN (:a, :b)"),
+                {"a": str(concept_a), "b": str(system_concept)},
+            )
+            await owner.execute(text("DELETE FROM units WHERE id = :id"), {"id": str(unit_id)})
+            await owner.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": str(tenant_a)})
+            await owner.commit()
+
+
+async def test_packless_provenance_system_actor_branches(app_session):
+    """The 0051 ``app.system`` branch can read/insert/update/delete pack-less
+    provenance rows for tenant-scoped and global catalog entities; unknown
+    entity types fail closed; tenants still cannot mutate shared/global rows."""
+    from app.models import Concept
+    from app.models.biomarker_model import BiomarkerState, Unit
+
+    tenant_a = await _seed_tenant(name="rls-prov-system")
+    tenant_concept = await _seed_tenant_concept(tenant_a)
+    shared_concept = uuid.uuid4()
+    unprovenanced_concept = uuid.uuid4()
+    unit_id = uuid.uuid4()
+    unprovenanced_unit = uuid.uuid4()
+    state_id = uuid.uuid4()
+    unprovenanced_state = uuid.uuid4()
+    async with AsyncSessionLocal() as owner:
+        for concept_id in (shared_concept, unprovenanced_concept):
+            owner.add(
+                Concept(
+                    id=concept_id,
+                    slug=f"rls-system-{concept_id}",
+                    name="System probe",
+                    primary_kind="specialty",
+                    scope="system",
+                    tenant_id=None,
+                )
+            )
+        for uid in (unit_id, unprovenanced_unit):
+            owner.add(Unit(id=uid, symbol=f"rls-unit-{uid}", name="RLS unit"))
+        for sid in (state_id, unprovenanced_state):
+            owner.add(
+                BiomarkerState(
+                    id=sid,
+                    slug=f"rls-state-{sid}",
+                    code=f"RLS-{sid}",
+                    system="urn:rls:probe",
+                    display="RLS state",
+                )
+            )
+        await owner.commit()
+    prov_ids = {
+        "tenant_concept": uuid.uuid4(),
+        "shared_concept": uuid.uuid4(),
+        "unit": uuid.uuid4(),
+        "state": uuid.uuid4(),
+    }
+    shared_prov_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
+    cleanup_entities = [
+        tenant_concept,
+        shared_concept,
+        unprovenanced_concept,
+        unit_id,
+        unprovenanced_unit,
+        state_id,
+        unprovenanced_state,
+    ]
+    try:
+        with tenant_context.system_scope("test"):
+            async with app_session.begin():
+                await _insert_packless_provenance(
+                    app_session, "concept", tenant_concept, prov_ids["tenant_concept"]
+                )
+                await _insert_packless_provenance(
+                    app_session, "concept", shared_concept, prov_ids["shared_concept"]
+                )
+                await _insert_packless_provenance(app_session, "unit", unit_id, prov_ids["unit"])
+                await _insert_packless_provenance(
+                    app_session, "biomarker-state", state_id, prov_ids["state"]
+                )
+            async with app_session.begin():
+                for prov_id in prov_ids.values():
+                    result = await app_session.execute(
+                        text("SELECT count(*) FROM seed_item_provenance WHERE id = :id"),
+                        {"id": str(prov_id)},
+                    )
+                    assert int(result.scalar_one()) == 1
+            async with app_session.begin():
+                for prov_id in prov_ids.values():
+                    updated = await app_session.execute(
+                        text(
+                            "UPDATE seed_item_provenance SET user_modified = false WHERE id = :id"
+                        ),
+                        {"id": str(prov_id)},
+                    )
+                    assert updated.rowcount == 1
+            async with app_session.begin():
+                for prov_id in prov_ids.values():
+                    deleted = await app_session.execute(
+                        text("DELETE FROM seed_item_provenance WHERE id = :id"),
+                        {"id": str(prov_id)},
+                    )
+                    assert deleted.rowcount == 1
+            async with app_session.begin():
+                for prov_id in prov_ids.values():
+                    result = await app_session.execute(
+                        text("SELECT count(*) FROM seed_item_provenance WHERE id = :id"),
+                        {"id": str(prov_id)},
+                    )
+                    assert int(result.scalar_one()) == 0
+            with pytest.raises(DBAPIError):
+                async with app_session.begin():
+                    await _insert_packless_provenance(app_session, "unknown", tenant_concept)
+
+            async with app_session.begin():
+                await _insert_packless_provenance(
+                    app_session, "concept", shared_concept, shared_prov_ids[0]
+                )
+                await _insert_packless_provenance(app_session, "unit", unit_id, shared_prov_ids[1])
+                await _insert_packless_provenance(
+                    app_session, "biomarker-state", state_id, shared_prov_ids[2]
+                )
+
+        with tenant_scope(tenant_a):
+            async with app_session.begin():
+                for prov_id in shared_prov_ids:
+                    result = await app_session.execute(
+                        text("SELECT count(*) FROM seed_item_provenance WHERE id = :id"),
+                        {"id": str(prov_id)},
+                    )
+                    assert int(result.scalar_one()) == 1
+                    updated = await app_session.execute(
+                        text(
+                            "UPDATE seed_item_provenance SET user_modified = false WHERE id = :id"
+                        ),
+                        {"id": str(prov_id)},
+                    )
+                    assert updated.rowcount == 0
+                    deleted = await app_session.execute(
+                        text("DELETE FROM seed_item_provenance WHERE id = :id"),
+                        {"id": str(prov_id)},
+                    )
+                    assert deleted.rowcount == 0
+            for entity_type, entity_id in (
+                ("concept", unprovenanced_concept),
+                ("unit", unprovenanced_unit),
+                ("biomarker-state", unprovenanced_state),
+            ):
+                with pytest.raises(DBAPIError):
+                    async with app_session.begin():
+                        await _insert_packless_provenance(app_session, entity_type, entity_id)
+    finally:
+        tenant_context.clear()
+        async with AsyncSessionLocal() as owner:
+            for entity_id in cleanup_entities:
+                await owner.execute(
+                    text("DELETE FROM seed_item_provenance WHERE entity_id = :id"),
+                    {"id": str(entity_id)},
+                )
+            for concept_id in (tenant_concept, shared_concept, unprovenanced_concept):
+                await owner.execute(
+                    text("DELETE FROM concepts WHERE id = :id"), {"id": str(concept_id)}
+                )
+            for uid in (unit_id, unprovenanced_unit):
+                await owner.execute(text("DELETE FROM units WHERE id = :id"), {"id": str(uid)})
+            for sid in (state_id, unprovenanced_state):
+                await owner.execute(
+                    text("DELETE FROM biomarker_states WHERE id = :id"), {"id": str(sid)}
+                )
+            await owner.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": str(tenant_a)})
+            await owner.commit()

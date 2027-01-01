@@ -1,8 +1,8 @@
 # API Reference
 
-The bridge exposes **push** endpoints (`/status`, `/map`, `/sync`) and
-**read/management** endpoints (observations, biomarkers, examinations, and
-their documents) under one two-way API proxy:
+The bridge exposes **push** endpoints (`/status`, `/catalog`, `/map`, `/sync`)
+and **read/management** endpoints (observations, biomarkers, CGM analytics,
+examinations, and their documents) under one two-way API proxy:
 
 ```
 {base_url}/api/v1/integrations/health_assistant_bridge/api/{integration_id}/{path}
@@ -77,7 +77,8 @@ standard `X-Api-Signature` + `X-Api-Timestamp` pair.
   "latest_sdks": { "python": "1.4.0", "ts": "1.4.0", "kotlin": "0.6.0" },
   "frontend_base_url": "http://localhost:3000",
   "server_version": "1.2.0",
-  "bridge_features": ["exam_enrichment", "ai_assistant", "ai_streaming"]
+  "bridge_features": ["exam_enrichment", "ai_assistant", "ai_streaming", "device_catalog", "cgm_analytics"],
+  "surface_flags": ["timeline", "search", "summary", "share_links", "grants", "catalog", "cgm_analytics"]
 }
 ```
 
@@ -92,6 +93,16 @@ standard `X-Api-Signature` + `X-Api-Timestamp` pair.
 | `frontend_base_url` | signed | string\|null | The server's frontend/PWA origin — "Open in browser" deep links over the connection the client already holds. |
 | `server_version` | signed | string\|null | The server's own version. Display only — capability gating uses `bridge_features`, never version math. |
 | `bridge_features` | signed | string[] | Closed feature-flag vocabulary clients gate on — see below. Empty/absent on older servers: every gated feature degrades to its fallback. |
+| `surface_flags` | signed | string[]\|absent | The **enabled** operator kill-switch surfaces: `timeline`, `search`, `summary`, `share_links`, `grants`, `catalog`, `cgm_analytics`. Present (possibly empty) on current servers; absent on older servers, where clients keep the per-route `404 feature_disabled` fallback. |
+
+### `surface_flags` (runtime kill-switches)
+
+These are the runtime values of the routes behind `BRIDGE_*_ENABLED`, not
+capabilities. A paired client resolves the whole set in this one signed
+request and must not call a route whose name is absent. An empty list means
+every gated surface is off; an absent key means the server does not report,
+so the client probes once and treats `404 feature_disabled` as off. A later
+handshake that adds a name is a normal re-enable.
 
 ### `bridge_features` vocabulary
 
@@ -102,10 +113,136 @@ A closed set — the server only ever advertises flags from this table:
 | `exam_enrichment` | 2026-10-10 | Enriched exam list/detail — card fields, per-section counts, the `GET /examinations/{id}` detail projection. |
 | `ai_assistant` | R7 Phase 1 | The `/ai/*` chat paths — sessions, messages, non-streaming chat, HITL resolve. |
 | `ai_streaming` | R7 Phase 2 | `POST /ai/chat/stream` (SSE), and since WS4 the HITL continuation `POST /ai/sessions/{id}/resume` (same stream family). |
+| `device_catalog` | 2026-12-20 | The signed `GET /catalog` route — verified official integration catalog + embedded device catalog + bound-scope installed overlay. Gate on the route (`404 feature_disabled`) or `surface_flags.catalog`; an older server omits both and the client uses its bundled device catalog. |
+| `cgm_analytics` | 2026-12-21 | The signed `GET /analytics/cgm` route — server-computed CGM glucose summary analytics for the bound patient (same `schemaVersion: 1` payload as the web endpoint). Gate on `surface_flags.cgm_analytics` and the route (`404 feature_disabled`); an older server omits both and the client treats analytics as unavailable while keeping its raw glucose curve. |
 
 **Rule:** adding a flag on the server requires updating this table in the
 same commit. Absence is meaningful — a client must treat a missing flag as
 "feature unavailable" and degrade gracefully, never error.
+
+---
+
+## GET /catalog
+
+Signed official integration catalog + device catalog + the bridge instance's
+installed/enabled overlay. Flattened — there is no `catalog` envelope.
+**HMAC required** (`GET\n/catalog\n<timestamp>\n<empty body>`), like every
+route except the unsigned `GET /status` liveness probe. Behind the
+`BRIDGE_CATALOG_ENABLED` kill-switch (default **off**): when off it answers
+`404 feature_disabled`; an older server that predates the route answers
+`404/400 feature_disabled` or omits `surface_flags.catalog` (old proxy maps
+the unknown route to `400 validation`), and the client treats the catalog as
+unreported and falls back to its bundled device catalog.
+
+**Response (200):**
+
+```json
+{
+  "schemaVersion": 1,
+  "feature": "device_catalog",
+  "catalogVersion": "2026-12-19.1",
+  "catalogDigest": "sha256:<hex of the verified signed catalog>",
+  "catalogEtag": "sha256:<hex of the canonical response minus catalogEtag>",
+  "generatedAt": "2026-12-19T00:00:00Z",
+  "integrations": [
+    {
+      "id": "withings", "version": "1.1.0", "tier": "Official",
+      "installed": true, "enabled": true,
+      "updateAvailable": false, "requiresCoreUpgrade": false,
+      "incompatible": false, "revoked": false,
+      "compat": { "apiVersion": "extension/v1", "kindVersion": 1, "kind": "connector" },
+      "display": { "title": "Withings", "summary": "…", "description": null, "changelog": null, "locales": {} }
+    }
+  ],
+  "devices": { "schemaVersion": 1, "devices": [ … ] },
+  "installed": [ { "integrationId": "withings", "enabled": true, "status": "ACTIVE" } ]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `schemaVersion` | int | `1`; additive fields keep `1`, breaking changes bump it. |
+| `feature` | string | `"device_catalog"` — lets a client identify the payload without reading `surface_flags`. |
+| `catalogVersion` / `generatedAt` | string | From the verified signed catalog. |
+| `catalogDigest` | string | Same `sha256:<hex>` as the web `/api/v1/integrations/catalog` payload (the verified signed object). |
+| `catalogEtag` | string | `sha256:<hex>` of the canonical response without `catalogEtag` — client cache keying. |
+| `integrations[]` | object[] | Catalog entries with bundled-manifest permission truth (`capabilities`, `dataClasses`, `compat`, `display`, `icon`, …) and caller-scoped `installed`/`enabled`. `updateAvailable`/`requiresCoreUpgrade` are the T1 newer-version notice (a newer version arrives only with a core upgrade). `incompatible`/`revoked` refuse install/enable; `reasonKey` is a message key (never remote display text). |
+| `devices` | object | Same embedded device-catalog shape as the web response: `{schemaVersion: 1, devices: [...]}` with per-route `platform`/`kind`/`status`, optional typed `companionApps`, optional `icon`/`notes`. |
+| `installed[]` | object[] | `{integrationId, enabled, status}` for the bridge instance's own `(tenant_id, user_id, patient_id)` only — same user's other patients and other users' instances are excluded. `integrationId` is the catalog entry id (provider domain with `_` → `-`). |
+
+**Scoping & safety:** the route resolves the bridge integration's scoped
+principal and requires `patient:read` (`403` without it) and a bound patient
+inside the credential's live read reach (`404` outside it — hidden, like a
+missing row). The handler uses only the integration row's
+`(tenant_id, user_id, patient_id)`; request input never selects a patient or
+user. The response never contains tenant config, credentials/tokens, other
+patients, PHI or raw remote error detail; catalog text is plain text. The
+response budget is **≤256 KiB** — an oversize catalog answers typed
+`503 catalog_unavailable`. Resolution failure (bad bundled signature/baseline)
+answers the same typed `503 catalog_unavailable`, never a stack trace.
+
+**Caching & compatibility:** the route and proxy currently emit no
+`Cache-Control` header; a future server may optionally answer
+`Cache-Control: private, max-age=300` (never shared caching). Conditional
+`If-None-Match` is optional and the ETag is `catalogEtag`. Clients should
+cache by `catalogEtag`/`catalogVersion` rather than relying on response
+header caching. Unknown response fields are **ignored** (all
+SDK model layers decode with extra-field tolerance). An old core that lacks
+the route returns `404/400 feature_disabled` or omits `surface_flags.catalog`;
+the client treats it as `ServerFeatures.Unreported` and keeps its bundled
+`devices.json`/catalog. The generated Python/TS/Kotlin models are pinned by
+the schema and fixture wall; the golden example lives at
+`integrations/health-assistant-bridge/conformance/fixtures/catalog.json`.
+
+---
+
+## GET /analytics/cgm
+
+Signed stored-glucose summary analytics for the bridge instance's bound
+patient. The response is the **same schema-versioned payload as the web
+`GET /api/v1/analytics/cgm` endpoint** (`schemaVersion: 1`). **HMAC required**
+(`GET\n/analytics/cgm[?query]\n<timestamp>\n<empty body>`). Behind the
+`BRIDGE_CGM_ANALYTICS_ENABLED` kill-switch (default **off**): when off the
+route answers `404 feature_disabled`; `surface_flags.cgm_analytics` is
+advertised only when on (older servers omit the route and the flag).
+An older core/off flag → the client treats analytics as unavailable and keeps
+the raw glucose curve, with no error UI. Unknown response fields are ignored.
+
+**Query parameters** (all optional; validated identically to the web endpoint):
+
+| Param | Type | Notes |
+|---|---|---|
+| `days` | integer | Window ending now UTC when no explicit bounds are given; default `14`, range `1..90`. |
+| `start_date` / `end_date` | string | ISO-8601 date or datetime (naive UTC; date-only `end_date` covers the whole UTC day). Max span 90 days. |
+| `biomarker_code` | string | LOINC code or slug (e.g. `2339-0` or `glucose`); omitted resolves the glucose family with Blood Glucose `2339-0` preferred and `glucose-fasting` (`2345-7`) fallback. |
+| `timezone` | string | IANA timezone used for AGP binning; default `UTC`. |
+| `very_low`, `low`, `high`, `very_high` | number | mg/dL threshold overrides satisfying `0 < veryLow < low < high < veryHigh <= 1000`; defaults `54`/`70`/`180`/`250`. |
+
+`patient_id` is **not** accepted: the handler always uses the integration
+row's bound `(tenant_id, patient_id)`; any request-supplied `patient_id` is
+ignored. The route requires `clinical:read` on the scoped principal (`403`
+without it) and a bound patient inside the credential's live reach (`404`
+outside it — hidden like a missing row).
+
+**Response (200):** same keys as the web endpoint — `schemaVersion: 1`,
+`patientId`, `window`, `source`, `unit` (`"mg/dL"`), `thresholds`, `metrics`
+(mean glucose, sample SD, CV%, GMI estimate, time in range/below/above,
+hypo/hyper burden), `agp` (`available`, `reason`, minimums, days, coverage,
+48 × 30-minute bins), `quality` and the informational `disclaimer`. An empty
+window returns `200` with `metrics: null`, `agp.available: false`,
+`agp.reason: "no_data"` and zeroed quality counts. The response is bounded by
+the 200,000-reading query cap and the fixed 48-bin shape (well under the
+catalog budget); it contains no secrets, credentials, tenant config or other
+patients' data.
+
+**Errors:** invalid parameters answer `400` with the typed envelope
+`{detail: {code, message}}` using the same codes as the web endpoint:
+`cgm_invalid_window`, `cgm_invalid_thresholds`, `cgm_invalid_timezone`,
+`cgm_reading_limit_exceeded`, `cgm_biomarker_not_glucose` (see
+[Errors](#errors)). Raw exception text is
+never returned. The generated Python/TS/Kotlin models and SDK clients are
+pinned by the schema and fixture wall; the golden response example lives at
+`integrations/health-assistant-bridge/conformance/fixtures/cgm-analytics.json`.
 
 ---
 
@@ -181,7 +318,8 @@ Push observations and/or examinations into Health Assistant. The endpoint is **i
       "value": 75.0,
       "unit": "bpm",
       "timestamp": "2026-07-24T11:00:00Z",
-      "performer": "Apple Watch"
+      "performer": "Apple Watch",
+      "external_id": "health-connect:hr-sample-42:2026-07-24T11:00:00Z"
     }
   ]
 }
@@ -227,7 +365,10 @@ Push observations and/or examinations into Health Assistant. The endpoint is **i
 {
   "success": true,
   "metrics_synced": 2,
-  "message": "Data synchronized successfully"
+  "message": "Data synchronized successfully",
+  "rejected": [],
+  "mapping_gaps": [{ "code": "2711-0", "count": 1 }],
+  "possible_duplicates": []
 }
 ```
 
@@ -236,8 +377,15 @@ Push observations and/or examinations into Health Assistant. The endpoint is **i
 | `success` | bool | `true` on a clean ingest. |
 | `metrics_synced` | int | Count of observations + telemetry records actually written. |
 | `message` | string | Human-readable summary. |
+| `rejected` | `{code, count}[]` | Rows dropped before storage, grouped by the row's own code (`null` when it carried none). No display text, timestamp or patient id. |
+| `mapping_gaps` | `{code, count}[]` | Rows stored raw because no catalog mapping applied, grouped by code. |
+| `possible_duplicates` | `{code, count}[]` | Rows kept alongside a same-time/same-code reading with another value, grouped by code. |
 
-**Errors:** `400` on a malformed payload, a bad/missing HMAC signature (when `api_secret` is set), or a validation failure. The error body carries `success: false` + a stable `error` string + the charter `error_code` class (for example `io`); raw exception text is never returned.
+The three outcome lists are always present (empty when nothing applies) on the
+success answer. A client built against an older core must tolerate their
+absence; an older client ignores the extra keys.
+
+**Errors:** a failed ingest is **not** a 200 — it answers a 4xx/5xx with the typed envelope `{"detail": {"code", "message"}}` (BRG-001). `400` on a malformed payload or a validation failure; `413` `payload_too_large` when the batch exceeds **1000 records** (flat `records` plus every examination's nested records — split the batch; BRG-005); `500` `io` on an internal failure. For compatibility the error body also carries `success: false` and `error_code` (the same code). Raw exception text is never returned.
 
 ### The Universal Data Contract
 
@@ -245,18 +393,20 @@ A `record` is one biomarker reading:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | `"quantitative"` \| `"categorical"` | ✅ | `value` vs `value_string`. |
+| `type` | `"quantitative"` \| `"categorical"` | ✅ | `value` vs `value_string` / `value_codeable_concept`. |
 | `biomarker_id` | string (uuid)\|null | ❌ | The resolved biomarker definition id from `/map`. Strongly recommended — without it the backend resolves by code/name heuristics. |
 | `code` | string\|null | ❌ | The LOINC/SNOMED/custom code. |
 | `coding_system` | string | ❌ | `loinc`, `snomed`, or `custom` (default). |
 | `name` | string | ✅ | Display name from the portal. |
 | `value` | float\|null | ❌ | Required for `type=quantitative`. |
-| `value_string` | string\|null | ❌ | Required for `type=categorical`. |
+| `value_string` | string\|null | ❌ | Free-text categorical result (no controlled vocabulary). |
+| `value_codeable_concept` | `{coding:[{system,code,display}]}`\|null | ❌ | Coded categorical result for STATE biomarkers; the first coding's `system` + `code` must be one of the biomarker's allowed states. |
 | `unit` | string\|null | ❌ | Unit (UCUM). |
 | `timestamp` | string\|null | ❌ | ISO 8601 of the reading. Defaults to now. |
 | `reference_range` | `{low, high}`\|null | ❌ | Reference range (FHIR `referenceRange`). |
 | `interpretation` | string\|null | ❌ | e.g. `INSIDE_LIMIT`, `HIGH`. |
 | `performer` | string\|null | ❌ | Display name of the source (lab, device). |
+| `external_id` | string\|null | ❌ | Per-emitted-row identity: `UUIDv5(namespace, metadata.id + ":" + code/field + ":" + rowTime)`. One Health Connect record that emits several rows must send a distinct id per row. With it, a replay is deduped and a corrected value updates the matching row. |
 
 An `examination` groups records under a lab report / visit:
 
@@ -278,16 +428,18 @@ The `cursor` in the request body is **opaque to the server** — it's stored as-
 ### Deduplication & Idempotency
 
 - **Grouped examinations**: dedup keys on `(tenant, patient, integration_id, examination.id)`. **Always pass the upstream's stable `id`** (the portal's `reportId` / `encounterId`) — without it every sync creates a duplicate exam. A re-pull of the same upstream file is a no-op: the exam and its nested records are skipped.
-- **Flat records**: rely on backend heuristics (matching timestamps + values) — weaker. For structured lab data, prefer grouped examinations with explicit ids.
+- **Flat records**: send `external_id` on every emitted row. Identity is `(patient, source integration, external_id)`: a replay is deduped and a corrected value updates the matching row. Without it the funnel falls back to matching timestamps + values — weaker, and a same-time/same-code row with another value is reported under `possible_duplicates`. For structured lab data, prefer grouped examinations with explicit ids.
 
 ## Read & management paths
 
 These let a headless client (mobile app, CLI) **read** the bound patient's data
 and **create** examinations / upload documents through the same single
-connection identity. All are HMAC-gated when `api_secret` is set and are
-**scoped to the patient the instance is bound to** — the actor resolved from
-the integration carries the owner's role, so patient isolation is an explicit
-per-path filter, not an automatic consequence of the credential.
+connection identity. All are HMAC-gated when `api_secret` is set. Every
+read resolves the integration's **scoped principal** (never the owner's whole
+role) and requires the handler's read permission (`clinical:read`,
+`document:read`, …); the bound patient must also remain inside the
+credential's reach. A missing scope answers `403`, and a foreign patient
+answers `404` — the same as a missing row, so existence does not leak.
 
 ### Response envelope (reads)
 
@@ -541,16 +693,23 @@ the 15-min wake-up poll.
     "documents":    [{"id": "...", "updated_at": "...", "filename": "...", "status": "...", "examination_id": "..."}],
     "examinations": [{"id": "...", "updated_at": "...", "examination_date": "...", "extraction_status": "..."}]
   },
-  "cursor": "<max updated_at across this batch>|null",
+  "cursor": "<opaque; plain ISO, or '<updated_at>|<id>' when a type truncated>|null",
   "cached_at": "...",
-  "since": "<the since the server used>"
+  "since": "<the since the server used>",
+  "truncated": {"medications": false, "allergies": false, "vaccines": false, "clinical_events": false, "documents": false, "examinations": false}
 }
 ```
 
-**Cursor semantics:** `cursor` advances to `max(updated_at)` across the batch
-when at least one row matched. The client uses the returned cursor as the next
-poll's `since`. A `null` cursor means nothing changed — the client should
-re-use the same `since` next time.
+**Cursor semantics (BRG-002):** when every requested type fit under `limit`,
+`cursor` advances to the batch's `max(updated_at)` and is a plain ISO string.
+When a type hits `limit`, the server reads one extra row, sets that type's
+`truncated` to `true`, and **holds the cursor at the last delivered row** — a
+keyset token `"<updated_at>|<id>"` — so the next poll resumes exactly after it
+and no row is skipped. Echo whatever `cursor` you get back as the next
+`since` (plain ISO is still accepted, for pre-B0 clients). If several types
+truncate at once the cursor is the earliest boundary, so a boundary row may be
+re-delivered (idempotent) — but never skipped. A `null` cursor means nothing
+changed — re-use the same `since`.
 
 **Limitation:** deletions (soft or hard) are **not** represented in `/changes`.
 A soft-deleted row updates `deleted_at` but the query filters on
@@ -611,15 +770,16 @@ events have a `Raw` variant because their `to_dict()` is rich + nested.
 ### Notification inbox + preferences + triggers (Phase 7)
 
 Notifications are addressed to the **integration owner** (the user who
-onboarded the connection), NOT to the bound patient. A user with multiple
-patients (child + elderly parent) sees one inbox. Every handler keys on
-`integration.user_id` + `integration.tenant_id`; `_bound_patient_id` is
-NOT called (the one exception is `GET /notifications/triggers`, which
-filters biomarker-threshold rules by the bound patient).
+onboarded the connection), but the bridge credential is pinned to one patient:
+`GET /notifications/inbox` is forced to the **bound patient** (`BRG-010`) and
+ignores any caller-supplied `?patient_id=` — a leaked secret must not read
+another patient's notifications. The other handlers key on `integration.user_id`
++ `integration.tenant_id`; `_bound_patient_id` is also used by
+`GET /notifications/triggers` (biomarker-threshold rules).
 
 ```
-GET    /notifications/inbox                  owner inbox
-       ?status=&category=&source=&patient_id=&limit=&offset=
+GET    /notifications/inbox                  bound-patient inbox (patient_id ignored)
+       ?status=&category=&source=&limit=&offset=
 GET    /notifications/unread-count           {"unread_count": N}
 PATCH  /notifications/{recipient_id}/read    {"status": "success"}
 PATCH  /notifications/{recipient_id}/dismiss {"status": "success"}
@@ -655,22 +815,51 @@ that need the data the server holds).
 ### Native push device registration (Phase 8)
 
 One row per (user, device) registered for native push. Sibling to the
-PWA's Web Push / VAPID subscriptions. The mobile app registers a device
-on first run after onboarding; the dispatcher fans out to every active
-device on each emitted notification. UnifiedPush default (self-hostable),
-FCM optional per-device.
+PWA's Web Push / VAPID subscriptions. The dispatcher fans out to every **active
+(confirmed)** device on each emitted notification. UnifiedPush default
+(self-hostable), FCM optional per-device.
+
+**Registration is challenge-gated (`BRG-010`).** Accepting a caller-supplied
+`endpoint_url` on the bridge credential without proof would let a leaked
+`api_secret` redirect the owner's health notifications to an attacker endpoint.
+So `POST /notifications/register-device` stores the endpoint **pending**, bound
+to the calling integration, and the server pushes a one-time
+`{"type":"endpoint_challenge","challenge":"<id>"}` to it (no PHI). It answers
+**202** `{pending: true, challenge_id}`. The endpoint becomes a delivery target
+only after the caller proves it received the challenge. A **daily capability
+heartbeat** — re-registering an already-confirmed device with the same device
+id and the same `endpoint_url` — refreshes `last_seen_at`,
+`reminders_enabled` and `timezone` and answers **200** `{confirmed: true,
+pending: false, device_id, platform}` without a new challenge. A changed
+`endpoint_url` or a pending target still takes the challenge path, so a new
+endpoint is never trusted without proof:
 
 ```
-POST    /notifications/register-device       register / re-register (upsert)
+POST    /notifications/register-device       → 202 {pending, challenge_id}
+        body: {device_id, platform, endpoint_url, encryption_pubkey?, app_version?, user_agent?}
+POST    /notifications/confirm-device        → 200 {confirmed, device_id, platform}
+        body: {challenge_id}
 DELETE  /notifications/register-device/{device_id}  soft-deactivate (sign-out)
 GET    /devices                              "Where am I signed in" list (masked)
 ```
 
-**Register payload:** `device_id` (client-stable per-install id),
-`platform` (`unifiedpush` | `fcm`), `endpoint_url` (UnifiedPush
-distributor URL or FCM token), optional `encryption_pubkey`,
-`app_version`, `user_agent`. Re-registering the same `(user, device)`
-upserts — useful when the user picks a new UnifiedPush distributor.
+`endpoint_url` must be an `https` URL for `unifiedpush` (≤2048 chars) or an FCM
+token (≤4096 chars). The challenge is **single-use** and **integration-scoped**:
+replaying it, presenting another integration's challenge, or an unknown value
+answers **409 `challenge_invalid`**. Re-registering — including changing the
+endpoint of an already-active device — resets it to pending with a fresh
+challenge, so the previous endpoint stops receiving health notifications until
+the new one is confirmed.
+
+**Register payload:** `device_id` (client-stable per-install id), `platform`
+(`unifiedpush` | `fcm`), `endpoint_url`, optional `encryption_pubkey`,
+`app_version`, `user_agent`, `timezone`. `timezone` is an IANA zone name
+(for example `Europe/Athens`); the server validates it against the tz
+database and answers `400 validation` for an unknown zone. It is stored on
+the device target and used to resolve that patient's reminder/escalation
+occurrences; an absent field on re-registration keeps any stored zone, and a
+patient with no device zone keeps the user → tenant → UTC fallback.
+Re-registering the same `(user, device)` upserts.
 
 **List response:** endpoint URLs are masked (`https://ntfy.example…`);
 the bridge never echoes a reusable credential back. The dispatch task
@@ -708,20 +897,32 @@ published schema's `errors.codes` is extracted from the live
 
 | Code | HTTP | Raised when |
 |---|---|---|
-| `not_found` | 404 | A foreign or missing session / examination / document / clinical event / medication / allergy / vaccine / doctor / notification / device row — patient-scoped isolation means "someone else's" and "doesn't exist" are indistinguishable by design. |
+| `not_found` | 404 | A foreign or missing session / examination / document / clinical event / medication / allergy / vaccine / doctor / notification / device row, or a HITL proposal not visible to the session/tenant/user — patient-scoped isolation means "someone else's" and "doesn't exist" are indistinguishable by design. |
+| `integration_revoked` | 404 / 403 | The **connection itself** is gone or off: `404` when the integration instance was deleted, `403` when it exists but is not `ACTIVE` (disabled / expired / errored) or its whole domain was disabled by an admin. Every route — including the unsigned `GET /status` probe — answers it, so the app can tell a genuine revocation apart from a generic `401` (HMAC / timestamp / replay) and purge local state. |
 | `turn_conflict` | 409 | The session's single-flight turn lock is held — another chat/resume turn is already streaming (retry after it finishes; a new turn, not a replay). |
 | `hitl_conflict` | 409 | The HITL proposal was already resolved (a repeat `resolve` call). |
 | `validation` | 400 | Malformed input or a failed guard: blank/oversized `message`/`title`, malformed ids, invalid base64, the upload size cap, unknown `/changes` types, bad enum values, and the `/ai/transcribe` input guards (empty audio, a MIME outside the shared audio allowlist, audio beyond `AI_STT_MAX_AUDIO_BYTES`, an unresolvable STT target). |
 | `stt_failed` | 502 | The upstream speech-to-text provider failed on `POST /ai/transcribe` (timeout, auth, non-2xx). The audio was not persisted — retry with a fresh recording. |
+| `payload_too_large` | 413 | `POST /sync` carried more than 1000 records (flat + nested examination records). Split the batch. |
+| `push_registration_forbidden` | — | _Retired:_ registration is now challenge-gated; see `challenge_invalid`. |
+| `challenge_invalid` | 409 | `POST /notifications/confirm-device` with an unknown, already-used, or another integration's endpoint challenge (single-use, integration-scoped). |
+| `hitl_write_forbidden` | 403 | `POST /ai/sessions/{id}/tasks/{proposal_id}/resolve` on a proposal whose kind resolver is not the read-only `record_only` (`ask_user`) — a write-kind or unknown-resolver row may only be resolved in the app. The guard denies by default. |
+| `replay` | 401 | An identical signed request (same `X-Api-Signature` + `X-Api-Timestamp`) replayed inside the 10-minute window. Retry with a fresh timestamp. |
+| `catalog_unavailable` | 503 | `GET /catalog` — the verified bundled catalog failed verification or the response exceeds the 256 KiB budget; the client falls back to its bundled device catalog. |
+| `cgm_invalid_window` | 400 | `GET /analytics/cgm` — invalid `days` / `start_date` / `end_date`, `start >= end`, or a window wider than 90 days. |
+| `cgm_invalid_thresholds` | 400 | `GET /analytics/cgm` — `very_low` / `low` / `high` / `very_high` not finite or not satisfying `0 < veryLow < low < high < veryHigh <= 1000`. |
+| `cgm_invalid_timezone` | 400 | `GET /analytics/cgm` — `timezone` is not a known IANA timezone name. |
+| `cgm_reading_limit_exceeded` | 400 | `GET /analytics/cgm` — the window holds more than 200,000 glucose readings. |
+| `cgm_biomarker_not_glucose` | 400 | `GET /analytics/cgm` — an explicit `biomarker_code` is not in the closed CGM family (codes `2339-0`/`2345-7`; normalized slugs `glucose`, `blood-glucose`, `glucose-fasting`, `continuous-glucose`), including unknown selectors and webhook glucose `15074-8`. |
 
 **Service-layer refusals.** The proxy also maps the host's domain errors (the
 same typed class the web API answers): `403` `forbidden` when the integration's
-scoped principal does not hold the write/AI permission a handler needs (for
-example `clinical:write` on a medication mutation, `document:write` on an
-upload/delete, or `ai:use` on `/ai/*`), `404` `not_found`, `409` `conflict` and
-`400` `validation`. These come from a domain-error mapping rather than a
-`BridgeError` site, so — like `io` below — they are not part of the
-machine-extracted schema vocabulary.
+scoped principal does not hold the read/write/AI permission a handler needs
+(for example `clinical:read` on a patient record read, `clinical:write` on a
+medication mutation, `document:write` on an upload/delete, or `ai:use` on
+`/ai/*`), `404` `not_found`, `409` `conflict` and `400` `validation`. These
+come from a domain-error mapping rather than a `BridgeError` site, so — like
+`io` below — they are not part of the machine-extracted schema vocabulary.
 
 Unexpected server-side failures answer `500` with the same envelope and the
 charter `io` class; the raw exception text stays in the server log:
@@ -748,9 +949,12 @@ The status is still 400; SDKs decode both shapes — `code` is
 **SDK surfaces.** Kotlin: `BridgeException.code` plus the typed subclasses
 `NotFoundException` (404), `TurnConflictException` (409/`turn_conflict`),
 `HitlConflictException` (409/`hitl_conflict`), thrown from
-`requestText` / `requestBytes` / `requestLines` / `chat`. TypeScript:
+`requestText` / `requestBytes` / `requestLines` / `chat`. A 404
+`integration_revoked` arrives as `NotFoundException` with
+`.code == "integration_revoked"`; branch on `code`, not the subclass. TypeScript:
 `BridgeException.code` (switch on it — there are no subclasses), thrown
-from `request` / `requestLines`.
+from `request` / `requestLines`. The generated `BridgeErrorCode` union /
+`Literal` (Python) and `BRIDGE_ERROR_CODES` include the new code.
 
 **Relationship to SSE `flow_failed` frames.** Errors raised *before* a
 stream starts (isolation, lock, payload guards) are the HTTP errors above.

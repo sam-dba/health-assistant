@@ -40,9 +40,9 @@ export const SetupStepList: React.FC<SetupStepListProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <nav className="space-y-1" aria-label={t('common.setup_steps')}>
+    <nav className="space-y-1" aria-label={t('common.setup_steps')} data-testid="setup-step-list">
       {groupLabel && (
-        <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-dark-muted">
+        <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-fg dark:text-dark-muted">
           {groupLabel}
         </p>
       )}
@@ -68,15 +68,15 @@ export const SetupStepList: React.FC<SetupStepListProps> = ({
                       isActive
                         ? 'text-blue-700 dark:text-blue-300'
                         : step.completed
-                          ? 'text-gray-500 dark:text-dark-muted'
+                          ? 'text-muted-fg dark:text-dark-muted'
                           : 'text-gray-800 dark:text-dark-text'
                     }`}
                   >
                     {step.title}
                   </span>
                   {step.optional && !step.completed && (
-                    <span className="block text-[11px] text-gray-400 dark:text-dark-muted/70">
-                      optional
+                    <span className="block text-[11px] text-muted-fg dark:text-dark-muted/70">
+                      {t('setup.optional')}
                     </span>
                   )}
                 </span>

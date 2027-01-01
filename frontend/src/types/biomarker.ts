@@ -3,7 +3,7 @@ export type CodingSystemType = 'loinc' | 'snomed' | 'custom';
 /** Discriminator — every Biomarker is either a numeric measurement
  * (``quantity`` — the default) or a categorical state drawn from a
  * controlled vocabulary (``state`` — Positive/Negative/Detected/…). See
- * docs/STATE_BIOMARKERS.md. Drives branch points in ``useBiomarkers``,
+ * docs/dev/state-biomarkers.md. Drives branch points in ``useBiomarkers``,
  * the dashboard cards, and ``BiomarkerForm``. */
 export type BiomarkerValueType = 'quantity' | 'state';
 
@@ -74,6 +74,9 @@ export interface Biomarker {
   slug: string;
   coding_system?: CodingSystemType;
   code?: string;
+  /** Server-computed report ids available for this definition (e.g. `cgm`).
+   * Optional so older servers that omit the field fall back to no report tabs. */
+  available_reports?: string[];
   name: string;
   class_concept_id?: string | null;
   class_concept_slug?: string | null;
@@ -167,15 +170,19 @@ export interface BiomarkerObservation {
     min: number | null;
     max: number | null;
     displayText: string;
+    /** Where the resolved range came from (API resolver provenance). */
+    source?: 'lab' | 'stratified' | 'default' | string | null;
     raw?: {
       min: number | null;
       max: number | null;
       displayText: string;
+      source?: string | null;
     };
     standard?: {
       min: number | null;
       max: number | null;
       displayText: string;
+      source?: string | null;
     };
   };
   

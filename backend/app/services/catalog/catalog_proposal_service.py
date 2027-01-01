@@ -36,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogs.policy import DEFAULT_CATALOG_POLICY
+from app.catalogs.policy import DEFAULT_CATALOG_POLICY, acting_role
 from app.extensions.sdk.catalog import CatalogProposal
 from app.models.biomarker_model import BiomarkerDefinition, Unit
 from app.models.concept_model import Concept
@@ -50,6 +50,7 @@ from app.models.enums import (
 from app.models.fhir.medication import MedicationCatalog
 from app.schemas.biomarker import BiomarkerCreate, sanitize_slug
 from app.schemas.medication import MedicationCatalogCreate
+from app.services.catalog.catalog_write_service import raise_cgm_telemetry_guard
 from app.services.catalog.concept_service import (
     ConceptService,
     resolve_concept_by_slug,
@@ -176,6 +177,7 @@ async def _apply_biomarker_proposal(
     # ORM layer. Raises pydantic ValidationError on bad shapes, which the
     # engine wraps in a try/except per item.
     BiomarkerCreate(**biomarker_payload)
+    raise_cgm_telemetry_guard(biomarker_payload["code"], slug, biomarker_payload["is_telemetry"])
 
     existing = await _find_biomarker_by_slug(db, slug)
     if existing is not None:
@@ -211,7 +213,9 @@ async def _apply_biomarker_proposal(
         preferred_unit_id=preferred_unit_id,
         meta_data={"_provenance": "integration"},
     )
-    DEFAULT_CATALOG_POLICY.assign_create_scope(actor.role, new_bio, actor.tenant_id, actor.user_id)
+    DEFAULT_CATALOG_POLICY.assign_create_scope(
+        acting_role(actor), new_bio, actor.tenant_id, actor.user_id
+    )
     db.add(new_bio)
     try:
         await db.flush()
@@ -383,7 +387,7 @@ async def _apply_concept_proposal(
             slug=str(slug).strip(),
             name=str(name).strip(),
             tenant_id=actor.tenant_id,
-            role=actor.role,
+            role=acting_role(actor),
             kind=kind_enum,
             description=payload.get("description"),
             coding_system=payload.get("coding_system"),
@@ -483,7 +487,7 @@ async def _apply_edge_proposal(
             dst_id=dst_id,
             relation=relation,
             tenant_id=actor.tenant_id,
-            role=actor.role,
+            role=acting_role(actor),
             properties=payload.get("properties"),
             evidence=payload.get("evidence"),
             source=ConceptProvenance.INTEGRATION,

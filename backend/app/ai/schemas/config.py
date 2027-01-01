@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.ai.providers.task_registry import TaskScopePolicy
 from app.models.enums import AIModelCapability, AIScope
 
 
@@ -260,9 +261,10 @@ class AITaskAssignmentCreate(BaseModel):
     phi_allowed: bool = Field(
         default=False,
         description=(
-            "D17 PHI scope guard (decision_* assignments only): explicit "
-            "opt-in that lets PHI-adjacent dispatches run on this slot. "
-            "False by default; rejected on non-decision task types."
+            "D17 PHI scope guard (PHI-class assignments: decision_* and "
+            "chat/extraction): explicit opt-in that lets PHI-adjacent "
+            "dispatches run on this slot. False by default; rejected on "
+            "non-PHI task types."
         ),
     )
     tenant_id: UUID | None = Field(None, description="Tenant ID (nullable for global)")
@@ -284,7 +286,7 @@ class AITaskAssignmentUpdate(BaseModel):
     fallback_model_id: UUID | None = Field(None)
     phi_allowed: bool | None = Field(
         default=None,
-        description="D17 PHI opt-in (decision_* assignments only; explicit).",
+        description="D17 PHI opt-in (PHI-class assignments only; explicit).",
     )
 
     model_config = ConfigDict(from_attributes=True)
@@ -322,9 +324,14 @@ class AIProviderWithModelsResponse(BaseModel):
 
 
 class TaskTypeAssignment(BaseModel):
-    """Schema for task type with its assignment"""
+    """Schema for task type with its assignment.
+
+    ``scope_policy`` is the registry-declared policy (plan 260), exposed so
+    personal/tenant surfaces can filter allowed tasks without a second list.
+    """
 
     task_type: str
+    scope_policy: TaskScopePolicy
     provider: AIProviderResponse | None
     model: AIModelResponse | None
     assignment_id: UUID | None
@@ -342,6 +349,8 @@ class AIConfigSummary(BaseModel):
 
     providers: list[AIProviderResponse]
     models: list[AIModelResponse]
+    inherited_providers: list[AIProviderResponse] = Field(default_factory=list)
+    inherited_models: list[AIModelResponse] = Field(default_factory=list)
     task_assignments: list[AITaskAssignmentResponse]
     tasks: dict[str, TaskTypeAssignment] = Field(default_factory=dict)
     workflows: dict[str, list[TaskTypeAssignment]] | None = None

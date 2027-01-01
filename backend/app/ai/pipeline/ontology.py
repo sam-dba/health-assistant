@@ -40,9 +40,29 @@ async def process_unknown_biomarkers(
         slug_map[def_data.raw_name_match] = proposed_slug
 
         existing = await db.execute(
-            select(BiomarkerDefinition).where(BiomarkerDefinition.slug == proposed_slug)
+            select(BiomarkerDefinition)
+            .where(
+                BiomarkerDefinition.slug == proposed_slug,
+                or_(
+                    BiomarkerDefinition.tenant_id == tenant_id,
+                    BiomarkerDefinition.tenant_id.is_(None),
+                ),
+            )
+            .order_by(BiomarkerDefinition.tenant_id.is_(None))
+            .limit(1)
         )
-        if not existing.scalar_one_or_none():
+        if existing.scalars().first() is None:
+            from app.catalogs.policy import CatalogPolicyError
+            from app.services.catalog.catalog_write_service import raise_cgm_telemetry_guard
+
+            try:
+                raise_cgm_telemetry_guard(
+                    def_data.proposed_code, proposed_slug, def_data.is_telemetry
+                )
+            except CatalogPolicyError as exc:
+                logger.warning("Skipping auto-created biomarker %r: %s", proposed_slug, exc)
+                slug_map.pop(def_data.raw_name_match, None)
+                continue
             preferred_unit_id = None
             if def_data.preferred_unit_symbol:
                 u_lower = def_data.preferred_unit_symbol.lower()

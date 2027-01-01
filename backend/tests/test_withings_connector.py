@@ -48,6 +48,7 @@ from app.models.fhir import Observation
 from app.models.telemetry_model import TelemetryDataModel, TelemetryDeviceModel
 from app.services.integration.integration_credentials import (
     CredentialError,
+    official_catalog_binding,
     read_credential,
     revoke_credential,
     seal_credential,
@@ -142,7 +143,7 @@ def _token_body(**overrides) -> dict:
         "userid": 363,
         "access_token": "access-token-1",
         "refresh_token": "refresh-token-1",
-        "scope": "user.metrics",
+        "scope": "user.metrics,user.activity",
         "expires_in": 10800,
         "token_type": "Bearer",
     }
@@ -187,7 +188,7 @@ def _provider(client: httpx.AsyncClient) -> WithingsProvider:
     return provider
 
 
-async def _make_identity(config: dict, *, provider: str = "withings"):
+async def _make_identity(config: dict, *, provider: str = "withings", grant_consent: bool = True):
     from app.models.fhir.patient import Patient
     from app.models.tenant_model import TenantModel
     from app.models.user_integration import UserIntegration
@@ -237,6 +238,14 @@ async def _make_identity(config: dict, *, provider: str = "withings"):
             )
         )
         await db.commit()
+    if provider == "withings" and grant_consent:
+        from tests._catalog_testing import grant_official_consent
+
+        await grant_official_consent(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            extension_id="withings",
+        )
     return tenant_id, patient_id, integration_id
 
 
@@ -377,7 +386,7 @@ def test_authorize_url_carries_the_code_flow_params():
     assert qs["client_id"] == [CLIENT_ID]
     assert qs["redirect_uri"] == ["https://app.example/cb"]
     assert qs["state"] == ["state-123"]
-    assert qs["scope"] == ["user.metrics"]
+    assert qs["scope"] == ["user.metrics,user.activity"]
 
 
 @pytest.mark.asyncio
@@ -444,7 +453,7 @@ async def test_normalize_token_stamps_both_expiry_columns():
     payload, access_exp, refresh_exp = oauth.normalize_token(_token_body(expires_in=10800))
     assert payload["access_token"] == "access-token-1"
     assert payload["refresh_token"] == "refresh-token-1"
-    assert payload["scope"] == "user.metrics"
+    assert payload["scope"] == "user.metrics,user.activity"
     assert timedelta(seconds=10795) < access_exp - now < timedelta(seconds=10805)
     assert refresh_exp - now > timedelta(days=300), "the conservative refresh floor"
     assert "client_secret" not in payload, "the secret joins at reseal time, not here"
@@ -505,7 +514,7 @@ async def test_complete_oauth_seals_the_full_slot_and_records_the_binding(integr
 
     fresh = await _load_integration(integration.id)
     assert fresh.user_config.get("withings_userid") == "363", "non-secret binding in config"
-    assert fresh.user_config.get("withings_scope") == "user.metrics"
+    assert fresh.user_config.get("withings_scope") == "user.metrics,user.activity"
     for key in ("access_token", "refresh_token", "client_secret"):
         assert key not in fresh.user_config, f"{key} never persists in user_config"
     await client.aclose()
@@ -832,6 +841,66 @@ async def test_happy_path_lands_telemetry_canonical_units_and_the_device(integra
     await client.aclose()
 
 
+def _blood_pressure_body() -> dict:
+    created = _epoch(2026, 10, 20, 9, 0, 0)
+    return {
+        "status": 0,
+        "body": {
+            "measuregrps": [
+                _measuregrp(
+                    20,
+                    created,
+                    [_measure(140, type_=10), _measure(70, type_=9)],
+                )
+            ],
+            "more": False,
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_blood_pressure_pair_is_one_reading_with_both_trends(integration):
+    """BUG-013: a Withings 140/70 group is one reading, one timestamp, two trends."""
+    from app.services.analytics import get_biomarker_trends
+
+    await _seal_oauth_slot(integration, access_expires_at=_live_slot())
+    client = _fixture_server(measure_body=_blood_pressure_body())
+
+    result = await _run_sync(integration, client)
+    assert result.fhir_persisted == 2, "both markers are stored as source rows"
+
+    async with AsyncSessionLocal() as db:
+        observations = (
+            (
+                await db.execute(
+                    select(Observation).where(Observation.tenant_id == integration.tenant_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(observations) == 2
+        assert observations[0].reading_id == observations[1].reading_id is not None
+        assert observations[0].effective_datetime == observations[1].effective_datetime
+        assert {o.value_quantity["value"] for o in observations} == {140.0, 70.0}
+
+        trends = await get_biomarker_trends(
+            tenant_id=str(integration.tenant_id),
+            patient_id=str(integration.patient_id),
+            period="all-time",
+            db=db,
+        )
+    biomarkers = trends["biomarkers"]
+    sys_key = next(key for key in biomarkers if "systolic" in key)
+    dia_key = next(key for key in biomarkers if "diastolic" in key)
+    assert len(biomarkers[sys_key]) == 1 and biomarkers[sys_key][0]["value"] == 140.0
+    assert len(biomarkers[dia_key]) == 1 and biomarkers[dia_key][0]["value"] == 70.0
+    assert biomarkers[sys_key][0]["date"] == biomarkers[dia_key][0]["date"], (
+        "the reading has one timestamp, not 09:00 and 09:05"
+    )
+    await client.aclose()
+
+
 @pytest.mark.asyncio
 async def test_resync_writes_zero_duplicates(integration):
     await _seal_oauth_slot(integration, access_expires_at=_live_slot())
@@ -995,6 +1064,71 @@ async def test_tenant_b_cannot_read_tenant_as_pull(integration):
 
 
 @pytest.mark.asyncio
+async def test_reauthorization_recovers_stale_unstamped_slot_and_self_heals(integration):
+    from app.models.user_integration import IntegrationCredential
+    from app.services.integration import integration_credentials as creds_module
+
+    await _seal_oauth_slot(integration, access_expires_at=_live_slot())
+    pre_ledger_payload = {
+        "client_secret": CLIENT_SECRET,
+        "access_token": "stale-token",
+        "refresh_token": "refresh-1",
+        "scope": "user.metrics",
+    }
+    async with AsyncSessionLocal() as db:
+        row = (
+            await db.execute(
+                select(IntegrationCredential).where(
+                    IntegrationCredential.user_integration_id == integration.id,
+                    IntegrationCredential.kind == "oauth2",
+                )
+            )
+        ).scalar_one()
+        row.sealed_blob, row.kid = creds_module._seal(
+            pre_ledger_payload, context=str(integration.id)
+        )
+        await db.commit()
+
+    async with AsyncSessionLocal() as db:
+        with pytest.raises(CredentialError):
+            await read_credential(db, integration, "oauth2")
+
+    calls: list = []
+    client = _fixture_server(calls)
+    failed = await _run_sync(integration, client)
+    assert failed.status == "failed" and failed.error_type == "auth"
+    assert calls == [], "an unstamped official slot stops sync before any HTTP call"
+    await client.aclose()
+
+    token_client = _fixture_server(
+        [],
+        token_responses=[
+            httpx.Response(
+                200,
+                json={
+                    "status": 0,
+                    "body": _token_body(access_token="fresh-access", refresh_token="fresh-refresh"),
+                },
+            )
+        ],
+    )
+    provider = _provider(token_client)
+    redirect_uri = "https://app.example/cb"
+    _url, state = await provider.begin_oauth(integration, redirect_uri)
+    pending = await provider._state_store.consume(state)
+    result = await provider.complete_oauth(integration, pending, "code-1")
+    assert result == {"userid": "363"}
+    async with AsyncSessionLocal() as db:
+        payload = await read_credential(db, integration, "oauth2")
+    assert payload["access_token"] == "fresh-access"
+    assert payload["refresh_token"] == "fresh-refresh"
+    assert payload["client_secret"] == CLIENT_SECRET
+    for key, value in official_catalog_binding("withings").items():
+        assert payload[key] == value
+    await token_client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_config_flow_seals_the_secret_and_keeps_user_config_clean(integration):
     from app.extensions.builtin.withings.config_flow import WithingsConfigFlow
 
@@ -1020,7 +1154,11 @@ async def test_config_flow_seals_the_secret_and_keeps_user_config_clean(integrat
         assert "_pending_credential" not in (row.user_config or {}), (
             "the transient slot is stripped before commit"
         )
-        assert await read_credential(db, integration, "oauth2") == {"client_secret": CLIENT_SECRET}
+        withings_binding = official_catalog_binding("withings")
+        assert await read_credential(db, integration, "oauth2") == {
+            "client_secret": CLIENT_SECRET,
+            **withings_binding,
+        }
 
     # Rotation: a new value reseals in place; a blank value keeps the old.
     stored2 = await flow.prepare_for_storage(
@@ -1032,7 +1170,10 @@ async def test_config_flow_seals_the_secret_and_keeps_user_config_clean(integrat
         await flow.store_credentials(db, row, stored2)
         await db.commit()
         payload = await read_credential(db, integration, "oauth2")
-        assert payload["client_secret"] == "rotated-secret"
+        assert payload == {
+            "client_secret": "rotated-secret",
+            **official_catalog_binding("withings"),
+        }
 
     # An update that omits the field (the UI's blank secret) keeps the slot.
     without_secret = {k: v for k, v in validated.items() if k != "withings_client_secret"}
@@ -1054,9 +1195,12 @@ async def test_config_flow_seals_the_secret_and_keeps_user_config_clean(integrat
         )
         await db.commit()
         payload = await read_credential(db, integration, "oauth2")
-    assert set(payload) == {"client_secret", "access_token", "refresh_token"}, (
-        "ONE oauth2 slot carries the whole credential set"
-    )
+    assert set(payload) == {
+        "client_secret",
+        "access_token",
+        "refresh_token",
+        *official_catalog_binding("withings"),
+    }, "ONE oauth2 slot carries the whole credential set"
 
 
 @pytest.mark.asyncio
@@ -1172,6 +1316,33 @@ def test_mapper_unscales_maps_and_counts():
     )
     assert raw["code"].get("text") is None, "the unmapped type carries no display to auto-create"
     assert counters == {"excluded_height": 1, "unmapped": 1, "bad_measures": 1}
+
+
+def test_mapper_rejects_hostile_unit_exponents_without_aborting_group():
+    from app.extensions.builtin.withings.mappers import _unscaled_value, measuregrp_to_observations
+
+    assert _unscaled_value({"value": 1, "unit": 12}) == 1e12
+    assert _unscaled_value({"value": 1, "unit": -12}) == 1e-12
+    grp = _measuregrp(
+        2,
+        _epoch(2026, 10, 20, 8, 5, 0),
+        [
+            _measure(72, type_=11),
+            {"value": 72, "type": 11, "unit": 1000},
+            {"value": 72, "type": 11, "unit": 1e308},
+            {"value": 72, "type": 11, "unit": float("nan")},
+            {"value": 72, "type": 11, "unit": float("inf")},
+            {"value": 72, "type": 11, "unit": 1.5},
+            {"value": 72, "type": 11, "unit": True},
+            {"value": 72, "type": 11, "unit": "2"},
+            {"value": 10**400, "type": 11, "unit": 0},
+            {"value": 1e308, "type": 11, "unit": 12},
+        ],
+    )
+    observations, counters = measuregrp_to_observations(grp, patient_id="pt-1")
+    assert len(observations) == 1
+    assert observations[0]["valueQuantity"]["value"] == 72.0
+    assert counters == {"excluded_height": 0, "unmapped": 0, "bad_measures": 9}
 
 
 def test_mapper_group_without_a_date_yields_nothing():

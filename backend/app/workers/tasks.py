@@ -187,13 +187,20 @@ async def deliver_notification(notification_id: str):
                 logger.error(f"Notification {notification_id} not found.")
                 return
 
-            push_payload = {
-                "id": str(notif.id),
-                "type": notif.type.value,
-                "title": notif.title,
-                "body": notif.body,
-                "payload": notif.payload,
-            }
+            from app.services.notifications.push_payload import build_push_payload
+
+            push_payload = build_push_payload(notif)
+
+            # A revocation notice names the push targets that belonged to the
+            # deleted integration (server-only ``source_ref``). They were
+            # deactivated with the delete; passing the ids lets this one
+            # notice still reach them.
+            retire_target_ids: list[UUID] = []
+            for raw_id in (notif.source_ref or {}).get("retire_push_target_ids") or []:
+                try:
+                    retire_target_ids.append(UUID(str(raw_id)))
+                except (TypeError, ValueError):
+                    logger.warning("Ignoring malformed retire_push_target_ids entry")
 
             # Pending PUSH deliveries only (IN_APP already delivered at emit).
             deliveries_res = await db.execute(
@@ -264,7 +271,10 @@ async def deliver_notification(notification_id: str):
                 #    an active mobile device must still get the delivery.
                 try:
                     mobile_results = await dispatch_mobile(
-                        db, user_id=delivery.user_id, payload=push_payload
+                        db,
+                        user_id=delivery.user_id,
+                        payload=push_payload,
+                        include_target_ids=retire_target_ids,
                     )
                     if any(r.get("status") == "sent" for r in mobile_results):
                         any_success = True
@@ -315,6 +325,54 @@ async def check_notification_triggers():
         await db.close()
 
 
+@celery_app.task(name="app.workers.tasks.check_missed_dose_escalations")
+@async_task
+async def check_missed_dose_escalations():
+    """Escalate scheduled doses that have no event after the grace (W2.0c).
+
+    Next-occurrence scheduling stays in ``check_notification_triggers``; this
+    pass only reads a reminder trigger's ``last_triggered`` and asks the
+    escalation service whether that occurrence is unanswered. The kill-switch
+    is read inside the service, so an off flag makes this a no-op.
+    """
+    from app.services.notifications.escalation_service import check_missed_doses
+    from app.services.notifications.notification_service import purge_expired_dedup_claims
+
+    db, _engine = get_async_session()
+    try:
+        async with db:
+            sent = await check_missed_doses(db)
+            await purge_expired_dedup_claims(db)
+            await db.commit()
+            if sent:
+                logger.info("Missed-dose escalation emitted %d notification(s).", len(sent))
+    finally:
+        await db.close()
+
+
+@celery_app.task(name="app.workers.tasks.run_weekly_digest")
+@async_task
+async def run_weekly_digest():
+    """Build and emit the Sunday digest for every linked patient (W2.0c).
+
+    The kill-switch (``NOTIFICATION_DIGEST_ENABLED``) is read inside the
+    service so an off flag sends nothing.
+    """
+    from app.services.notifications.digest_service import run_weekly_digest as build_and_emit
+    from app.services.notifications.notification_service import purge_expired_dedup_claims
+
+    db, _engine = get_async_session()
+    try:
+        async with db:
+            sent = await build_and_emit(db)
+            await purge_expired_dedup_claims(db)
+            await db.commit()
+            if sent:
+                logger.info("Weekly digest emitted %d notification(s).", len(sent))
+    finally:
+        await db.close()
+
+
 @celery_app.task(name="app.workers.tasks.expire_proposals")
 @async_task
 async def expire_proposals():
@@ -355,6 +413,54 @@ async def expire_patient_access_grants():
             expired = await expire_due_grants(db)
             if expired:
                 logger.info("Expired %d patient access grant(s).", expired)
+    finally:
+        await db.close()
+
+
+@celery_app.task(name="app.workers.tasks.prune_visit_summary_cache")
+@async_task
+async def prune_visit_summary_cache():
+    """Delete visit-summary cache rows older than 24 h (W3.0.13).
+
+    Reads also prune the patient's rows before serving; this hourly sweep
+    bounds rows for patients who never come back. The retention-policy row
+    (1 day, ``cached_at``) is the daily backstop.
+    """
+    from app.services.clinical.visit_summary_service import (
+        prune_expired_summary_cache_all,
+    )
+
+    db, _engine = get_async_session()
+    try:
+        async with db:
+            removed = await prune_expired_summary_cache_all(db)
+            await db.commit()
+            if removed:
+                logger.info("Pruned %d visit summary cache row(s).", removed)
+    finally:
+        await db.close()
+
+
+@celery_app.task(name="app.workers.tasks.prune_share_link_snapshots")
+@async_task
+async def prune_share_link_snapshots():
+    """Erase PHI from expired share links; keep the metadata row (W3.4).
+
+    Revocation clears the body in the same transaction. Expiry is time-based,
+    so this hourly sweep is the backstop for links nobody revokes. The row
+    survives so the owner's list still shows ``expired``.
+    """
+    from app.services.clinical.share_link_service import (
+        clear_expired_share_link_snapshots,
+    )
+
+    db, _engine = get_async_session()
+    try:
+        async with db:
+            cleared = await clear_expired_share_link_snapshots(db)
+            await db.commit()
+            if cleared:
+                logger.info("Cleared %d expired share-link snapshot(s).", cleared)
     finally:
         await db.close()
 
@@ -416,10 +522,18 @@ async def sync_active_integrations(self):
             # Backoff is DATA (plan 8 W3): every stream row carries
             # ``next_retry_at``. One query tells the cycle which integrations
             # an upstream (or a failure streak) asked us to leave alone; no
-            # Redis key, no code-embedded cooldown state.
-            from app.services.integration.integration_sync_state import backoff_gate
+            # Redis key, no code-embedded cooldown state. The circuit breaker
+            # is derived from those same rows (no parallel state) so the skip
+            # carries a typed reason and a half-open probe proceeds after the
+            # cooldown has elapsed.
+            from app.services.integration.integration_sync_state import (
+                backoff_gate,
+                circuit_statuses,
+            )
 
-            retry_gate = await backoff_gate(db, [i.id for i in active_integrations])
+            active_ids = [i.id for i in active_integrations]
+            retry_gate = await backoff_gate(db, active_ids)
+            circuit_by_id = await circuit_statuses(db, active_ids)
 
             # Snapshot the loop-decision fields before any sync runs:
             # ``run_sync``'s error paths roll the session back, and a
@@ -437,12 +551,14 @@ async def sync_active_integrations(self):
                 start_time = datetime.datetime.now(datetime.UTC)
 
                 retry_at = retry_gate.get(integration_id)
-                if retry_at is not None:
+                circuit_state = circuit_by_id.get(integration_id)
+                if retry_at is not None or circuit_state == "open":
                     logger.debug(
-                        "Skipping sync for %s (user %s): next_retry_at=%s",
+                        "Skipping sync for %s (user %s): reason=%s next_retry_at=%s",
                         provider_slug,
                         user_id,
-                        retry_at.isoformat(),
+                        "circuit_open" if circuit_state == "open" else "backoff",
+                        retry_at.isoformat() if retry_at is not None else None,
                     )
                     continue
 
@@ -485,11 +601,19 @@ async def sync_active_integrations(self):
 
                 result = await run_sync(db, integration, provider, source="background")
                 if result.status == "skipped":
-                    logger.debug(
-                        "Sync skipped (lock held) for %s (user %s)",
-                        integration.provider,
-                        integration.user_id,
-                    )
+                    if result.error_type == "consent_required":
+                        logger.warning(
+                            "Sync skipped (consent required) for %s (user %s): %s",
+                            integration.provider,
+                            integration.user_id,
+                            result.error,
+                        )
+                    else:
+                        logger.debug(
+                            "Sync skipped (lock held) for %s (user %s)",
+                            integration.provider,
+                            integration.user_id,
+                        )
                 elif result.status == "failed":
                     logger.warning(
                         "Sync failed for %s (user %s): %s",
@@ -514,6 +638,50 @@ async def sync_active_integrations(self):
         logger.error(f"Critical error during integration sync cycle: {e}")
     finally:
         await db.close()
+
+
+@celery_app.task(name="app.workers.tasks.refresh_integration_catalog", bind=True, max_retries=0)
+@async_task
+async def refresh_integration_catalog(self):
+    """Guarded beat refresh of the signed official catalog (remote + autoRefresh only).
+
+    Single-flight via the Redis ``integration_catalog:refresh`` lock (compare-
+    and-delete release of the worker's own token). Lock held means another
+    worker is already refreshing — this tick is skipped, never an error.
+    Failures persist typed ``lastError``/last-good untouched and audit
+    ``integration_catalog.refresh_failed`` inside the service transaction.
+    """
+    from app.services.integration import catalog_service
+
+    acquired, token = await catalog_service.acquire_catalog_refresh_lock()
+    if not acquired:
+        logger.debug("Integration catalog refresh skipped (lock held by another worker)")
+        return
+    db = None
+    try:
+        db, _engine = get_async_session()
+        async with db:
+            result = await catalog_service.refresh_catalog(
+                db,
+                trigger="worker",
+                respect_auto_refresh=True,
+                commit=True,
+            )
+            if result["status"] == "failed":
+                logger.warning("Integration catalog refresh failed: %s", result.get("code"))
+            elif result["status"] == "skipped":
+                logger.debug("Integration catalog refresh skipped: %s", result.get("reason"))
+            elif result["status"] == "refreshed":
+                logger.info(
+                    "Integration catalog refreshed: version=%s",
+                    result.get("catalogVersion"),
+                )
+    except Exception as e:
+        logger.error("Integration catalog refresh task failed: %s", e)
+    finally:
+        if db is not None:
+            await db.close()
+        await catalog_service.release_catalog_refresh_lock(token)
 
 
 @celery_app.task(
@@ -640,6 +808,34 @@ async def migrate_biomarker_data(
                 return {
                     "status": "failed",
                     "error": "STATE biomarkers cannot be telemetry",
+                }
+
+            # CGM storage backstop: CGM-family definitions stay in the durable
+            # fhir_observations clinical store. Refuse the observations ->
+            # telemetry conversion (which would hard-delete the observations)
+            # and keep the row's meta honest if ever invoked directly.
+            from app.services.analytics.cgm_family import is_cgm_family
+
+            if to_telemetry and is_cgm_family(
+                getattr(db_biomarker, "code", None), getattr(db_biomarker, "slug", None)
+            ):
+                logger.error(
+                    "Refusing to migrate CGM-family biomarker %s to telemetry — "
+                    "canonical CGM store is fhir_observations.",
+                    db_biomarker.slug,
+                )
+                meta = dict(db_biomarker.meta_data or {})
+                meta["migration_status"] = "failed"
+                meta["migration_error"] = (
+                    "CGM-family biomarkers cannot be telemetry "
+                    "(canonical store is fhir_observations)"
+                )
+                db_biomarker.meta_data = meta
+                flag_modified(db_biomarker, "meta_data")
+                await db.commit()
+                return {
+                    "status": "failed",
+                    "error": "CGM-family biomarkers cannot be telemetry",
                 }
 
             # Update status to in_progress

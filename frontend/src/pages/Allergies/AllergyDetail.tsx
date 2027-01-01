@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
 import {
   ShieldAlert,
   ChevronLeft,
@@ -32,6 +34,8 @@ import { useUIStore } from '../../store/slices/uiSlice';
 import { sanitizeHtml } from '../../utils/sanitize';
 
 import { uiLocale } from '../../lib/dateFormats';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { DataTable, ScrollRegion } from '@neuronection/assistant-ui';
 /**
  * Allergen catalog detail page. Mirrors `MedicationDetail` — three tabs:
  *   - info       : description, typical reactions, category, AI reprocess
@@ -53,6 +57,7 @@ function AllergyDetail() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'info' | 'reactions' | 'management'>('info');
   const tabsRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useTabScroll(tabsRef, activeTab);
 
@@ -103,7 +108,7 @@ function AllergyDetail() {
       setIsEditing(false);
     } catch (error) {
       console.error('Failed to update allergy:', error);
-      alert(t('common.error'));
+      toast.error(apiDetail(error) || t('common.error'));
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +123,7 @@ function AllergyDetail() {
       setFormData(updated);
     } catch (error) {
       console.error('Failed to reprocess allergy:', error);
-      alert(t('common.error'));
+      toast.error(apiDetail(error) || t('common.error'));
     } finally {
       setReprocessing(false);
     }
@@ -142,12 +147,7 @@ function AllergyDetail() {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-rose-600 mb-4"></div>
-        <p className="text-gray-500 animate-pulse">Loading allergen details…</p>
-      </div>
-    );
+    return <LoadingState variant="section" message="Loading allergen details…" />;
   }
 
   if (!allergy) {
@@ -167,20 +167,101 @@ function AllergyDetail() {
     );
   }
 
+  const allergyTabs: Array<{ id: 'info' | 'reactions' | 'management'; label: string; icon: any }> = [
+    { id: 'info', label: t('medications.general_info', 'Info'), icon: Info },
+    { id: 'reactions', label: t('allergies.reactions_tab', 'Reactions'), icon: AlertTriangle },
+    { id: 'management', label: t('allergies.management', 'Management'), icon: Users },
+  ];
+
+  const handleAllergyTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + allergyTabs.length) % allergyTabs.length;
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % allergyTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = allergyTabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const next = allergyTabs[nextIndex];
+    setActiveTab(next.id);
+    tabButtonRefs.current[nextIndex]?.focus();
+  };
+
+  const reactionColumns = [
+    {
+      id: 'patient',
+      header: t('patients.title', 'Patient'),
+      cell: (item: AllergyUsage) => (
+        <button
+          type="button"
+          onClick={() => navigate(`/patients/${item.patient.id}`)}
+          className="min-h-6 min-w-6 max-w-full break-words text-left text-sm font-bold text-gray-900 dark:text-dark-text hover:underline"
+        >
+          {(item.patient.name?.given?.join(' ') ?? '')} {item.patient.name?.family ?? ''}
+        </button>
+      ),
+    },
+    {
+      id: 'criticality',
+      header: t('allergies.modal.criticality'),
+      cell: (item: AllergyUsage) => (
+        <span
+          className={`inline-flex px-2 py-1 rounded-lg text-[9px] font-black uppercase border ${(item.allergy.criticality ?? '').toUpperCase() === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-100' : 'bg-gray-50 text-gray-500 border-gray-100'}`}
+        >
+          {item.allergy.criticality || '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'onset',
+      header: t('allergies.modal.onset_date'),
+      cell: (item: AllergyUsage) => (
+        <span className="whitespace-nowrap text-xs font-medium text-gray-500 dark:text-dark-muted">
+          {item.allergy.onset_date ? new Date(item.allergy.onset_date).toLocaleDateString(uiLocale()) : '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'reactions',
+      header: t('allergies.modal.reaction_episodes'),
+      cell: (item: AllergyUsage) => (
+        item.allergy.reactions && item.allergy.reactions.length > 0 ? (
+          <div className="flex min-w-0 flex-wrap gap-1">
+            {item.allergy.reactions.map((r, i) => (
+              <span
+                key={i}
+                className={`px-2 py-0.5 rounded-sm text-[9px] font-bold uppercase border ${r.severity === 'SEVERE' ? 'bg-rose-50 text-rose-700 border-rose-100' : r.severity === 'MODERATE' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-blue-50 text-blue-700 border-blue-100'}`}
+              >
+                {r.manifestation}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-gray-400 italic">—</span>
+        )
+      ),
+    },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto pb-20">
+    <div className="w-full min-w-0 max-w-6xl mx-auto pb-20">
       <PageHeader
         title={allergy.name}
         subtitle={
-          <div className="flex items-center space-x-2">
-            <p className="text-sm text-gray-500 dark:text-dark-muted font-medium">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="min-w-0 break-all text-sm text-gray-500 dark:text-dark-muted font-medium">
               {t('allergies.allergen_id', { defaultValue: 'Allergen ID' })}: {allergy.id}
             </p>
-            <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 rounded-sm text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800/30">
+            <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 rounded-sm text-[10px] font-black uppercase text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-800/30">
               {allergy.category}
             </span>
             {allergy.scope && allergy.scope !== 'system' && (
-              <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 rounded-sm text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800/30">
+              <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 rounded-sm text-[10px] font-black uppercase text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-800/30">
                 {t('medications.custom_resource')}
               </span>
             )}
@@ -193,7 +274,7 @@ function AllergyDetail() {
 
       <StickyToolbar
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
             {activeTab === 'info' && (
               <>
                 {isEditing ? (
@@ -244,43 +325,52 @@ function AllergyDetail() {
       />
 
       {/* Tabs */}
-      <div
-        ref={tabsRef}
-        className="flex items-center space-x-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-2xl w-fit mb-8 border border-gray-200 dark:border-dark-border scroll-mt-32"
+      <ScrollRegion
+        label={t('a11y.allergy_tabs')}
+        className="mb-8 max-w-full rounded-2xl"
       >
-        <button
-          onClick={() => setActiveTab('info')}
-          className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'info' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
+        <div
+          ref={tabsRef}
+          role="tablist"
+          aria-label={t('a11y.allergy_tabs')}
+          className="flex w-full flex-wrap items-center gap-1 bg-gray-100 dark:bg-dark-bg p-1 rounded-2xl sm:w-fit max-w-full border border-gray-200 dark:border-dark-border scroll-mt-32"
         >
-          <Info className="w-4 h-4" />
-          <span>{t('medications.general_info', 'Info')}</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('reactions')}
-          className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'reactions' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
-        >
-          <AlertTriangle className="w-4 h-4" />
-          <span>{t('allergies.reactions_tab', 'Reactions')}</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('management')}
-          className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'management' ? 'bg-white dark:bg-dark-surface text-blue-600 shadow-xs' : 'text-gray-400 hover:text-gray-600'}`}
-        >
-          <Users className="w-4 h-4" />
-          <span>{t('allergies.management', 'Management')}</span>
-        </button>
-      </div>
+          {allergyTabs.map((tab, index) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => { tabButtonRefs.current[index] = el; }}
+                type="button"
+                role="tab"
+                id={`allergy-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls="allergy-tabpanel"
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => handleAllergyTabKeyDown(event, index)}
+                className={`flex min-h-6 shrink-0 items-center space-x-2 px-4 py-2.5 sm:px-6 rounded-xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap ${selected ? 'bg-white dark:bg-dark-surface text-blue-600 dark:text-blue-400 shadow-xs' : 'text-gray-600 hover:text-gray-900 dark:text-dark-muted dark:hover:text-dark-text'}`}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollRegion>
 
-      <div className="grid grid-cols-1 gap-8">
+      <div id="allergy-tabpanel" role="tabpanel" aria-labelledby={`allergy-tab-${activeTab}`} className="min-w-0">
+      <div className="grid grid-cols-1 gap-8 min-w-0">
         {/* INFO TAB */}
         {activeTab === 'info' && (
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 animate-in fade-in duration-500">
-            <div className="xl:col-span-2 space-y-6">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 animate-in fade-in duration-500 min-w-0">
+            <div className="min-w-0 xl:col-span-2 space-y-6">
               <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-8 shadow-xs">
-                <h3 className="text-lg font-black text-brand-navy dark:text-dark-text mb-6 flex items-center uppercase tracking-tight">
+                <h2 className="text-lg font-black text-brand-navy dark:text-dark-text mb-6 flex items-center uppercase tracking-tight">
                   <Info className="w-5 h-5 mr-3 text-blue-500" />
                   {t('medications.description', 'Description')}
-                </h3>
+                </h2>
                 <div className="prose dark:prose-invert max-w-none">
                   {isEditing ? (
                     <textarea
@@ -306,12 +396,12 @@ function AllergyDetail() {
               </div>
             </div>
 
-            <div className="space-y-8">
-              <div className="bg-white dark:bg-dark-surface rounded-4xl p-8 border border-gray-100 dark:border-dark-border shadow-xs">
-                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6 flex items-center">
+            <div className="min-w-0 space-y-8">
+              <div className="min-w-0 bg-white dark:bg-dark-surface rounded-4xl p-4 sm:p-6 lg:p-8 border border-gray-100 dark:border-dark-border shadow-xs">
+                <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6 flex items-center">
                   <AlertTriangle className="w-4 h-4 mr-2 text-rose-500" />
                   {t('allergies.typical_reactions', 'Typical reactions')}
-                </h4>
+                </h3>
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-2">
                     {(isEditing ? formData.typical_reactions : allergy.typical_reactions)?.map((r, idx) => (
@@ -331,6 +421,11 @@ function AllergyDetail() {
                       </span>
                     ))}
                   </div>
+                  {!isEditing && (allergy.typical_reactions?.length ?? 0) === 0 && (
+                    <p className="text-xs text-gray-500 dark:text-dark-muted italic">
+                      {t('allergies.no_typical_reactions')}
+                    </p>
+                  )}
                   {isEditing && (
                     <form onSubmit={handleAddReaction} className="flex items-center space-x-2 mt-4">
                       <input
@@ -352,10 +447,10 @@ function AllergyDetail() {
               </div>
 
               <div className="bg-blue-50/50 dark:bg-blue-900/10 rounded-4xl p-8 border border-blue-100/50 dark:border-blue-900/20">
-                <h4 className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center">
+                <h3 className="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center">
                   <Clock className="w-4 h-4 mr-2" />
                   {t('allergies.category_info', 'Category')}
-                </h4>
+                </h3>
                 <p className="text-blue-900 dark:text-blue-300 font-black uppercase tracking-widest">
                   {allergy.category}
                 </p>
@@ -366,82 +461,83 @@ function AllergyDetail() {
 
         {/* REACTIONS TAB (current patient's intolerance for this allergen) */}
         {activeTab === 'reactions' && (
-          <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+          <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500 min-w-0">
             {usage.length === 0 ? (
               <div className="py-20 text-center bg-gray-50 dark:bg-dark-bg/30 rounded-[3rem] border-4 border-dashed border-gray-100 dark:border-dark-border">
                 <AlertTriangle className="w-16 h-16 text-gray-200 mx-auto mb-6" />
-                <h4 className="text-lg font-bold text-gray-500">
+                <h2 className="text-lg font-bold text-gray-500">
                   {t('allergies.no_recorded_reactions', 'No recorded reactions')}
-                </h4>
-                <p className="text-gray-400 text-sm mt-2">
+                </h2>
+                <p className="text-gray-600 dark:text-dark-muted text-sm mt-2">
                   {t('allergies.no_recorded_reactions_desc', 'No patient has this allergen on their chart yet.')}
                 </p>
               </div>
             ) : (
-              <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-8">
-                <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.3em] mb-8">
+              <div className="min-w-0 bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border p-4 sm:p-6 lg:p-8">
+                <h2 className="text-xs font-black text-gray-400 dark:text-dark-muted uppercase tracking-[0.3em] mb-8">
                   {t('allergies.reaction_episodes')}
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-50 dark:divide-dark-border">
-                    <thead>
-                      <tr>
-                        <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {t('patients.title', 'Patient')}
-                        </th>
-                        <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {t('allergies.modal.criticality')}
-                        </th>
-                        <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {t('allergies.modal.onset_date')}
-                        </th>
-                        <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {t('allergies.modal.reaction_episodes')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50 dark:divide-dark-border">
-                      {usage.map(item => (
-                        <tr
-                          key={item.allergy.id}
-                          className="hover:bg-gray-50 dark:hover:bg-dark-bg transition-colors cursor-pointer"
+                </h2>
+                <div className="min-w-0 max-w-full">
+                  <DataTable<AllergyUsage>
+                    columns={reactionColumns}
+                    rows={usage}
+                    rowKey={(item) => item.allergy.id}
+                    density="compact"
+                    stickyHeader
+                    mobileBreakpoint="md"
+                    labels={{ region: t('a11y.allergy_reactions'), retry: t('common.retry') }}
+                    emptyNode={
+                      <p className="px-4 py-8 text-center text-sm text-muted-fg">
+                        {t('allergies.no_recorded_reactions', 'No recorded reactions')}
+                      </p>
+                    }
+                    mobileCard={(item) => (
+                      <div className="min-w-0 space-y-1.5 text-xs">
+                        <button
+                          type="button"
                           onClick={() => navigate(`/patients/${item.patient.id}`)}
+                          className="min-h-6 min-w-6 max-w-full break-words text-left text-sm font-bold text-gray-900 dark:text-dark-text hover:underline"
                         >
-                          <td className="px-6 py-5 text-sm font-bold text-gray-900 dark:text-dark-text">
-                            {item.patient.name?.given?.join(' ') ?? ''} {item.patient.name?.family ?? ''}
-                          </td>
-                          <td className="px-6 py-5">
-                            <span
-                              className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase border ${(item.allergy.criticality ?? '').toUpperCase() === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-100' : 'bg-gray-50 text-gray-500 border-gray-100'}`}
-                            >
-                              {item.allergy.criticality || '—'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-5 text-xs text-gray-500 dark:text-dark-muted font-medium">
-                            {item.allergy.onset_date
-                              ? new Date(item.allergy.onset_date).toLocaleDateString(uiLocale())
-                              : '—'}
-                          </td>
-                          <td className="px-6 py-5">
-                            {item.allergy.reactions && item.allergy.reactions.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {item.allergy.reactions.map((r, i) => (
-                                  <span
-                                    key={i}
-                                    className={`px-2 py-0.5 rounded-sm text-[9px] font-bold uppercase border ${r.severity === 'SEVERE' ? 'bg-rose-50 text-rose-700 border-rose-100' : r.severity === 'MODERATE' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-blue-50 text-blue-700 border-blue-100'}`}
-                                  >
-                                    {r.manifestation}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-gray-400 italic">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          {(item.patient.name?.given?.join(' ') ?? '')} {item.patient.name?.family ?? ''}
+                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-gray-900 dark:text-dark-text">
+                            {t('allergies.criticality_label')}:
+                          </span>
+                          <span
+                            className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase border ${(item.allergy.criticality ?? '').toUpperCase() === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-100' : 'bg-gray-50 text-gray-500 border-gray-100'}`}
+                          >
+                            {item.allergy.criticality || '—'}
+                          </span>
+                          <span className="font-bold text-gray-900 dark:text-dark-text">
+                            {t('allergies.modal.onset_date')}:
+                          </span>
+                          <span className="font-medium text-gray-500 dark:text-dark-muted">
+                            {item.allergy.onset_date ? new Date(item.allergy.onset_date).toLocaleDateString(uiLocale()) : '—'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-gray-900 dark:text-dark-text">
+                            {t('allergies.reactions_tab')}:
+                          </span>
+                          {item.allergy.reactions && item.allergy.reactions.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {item.allergy.reactions.map((r, i) => (
+                                <span
+                                  key={i}
+                                  className={`px-2 py-0.5 rounded-sm text-[9px] font-bold uppercase border ${r.severity === 'SEVERE' ? 'bg-rose-50 text-rose-700 border-rose-100' : r.severity === 'MODERATE' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-blue-50 text-blue-700 border-blue-100'}`}
+                                >
+                                  {r.manifestation}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="italic text-gray-400">—</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  />
                 </div>
               </div>
             )}
@@ -450,14 +546,14 @@ function AllergyDetail() {
 
         {/* MANAGEMENT TAB (cross-patient usage) */}
         {activeTab === 'management' && (
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 animate-in fade-in duration-500">
-            <div className="xl:col-span-2 space-y-6">
-              <div className="bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border overflow-hidden shadow-xs">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 animate-in fade-in duration-500 min-w-0">
+            <div className="min-w-0 xl:col-span-2 space-y-6">
+              <div className="min-w-0 bg-white dark:bg-dark-surface rounded-[2.5rem] border border-gray-100 dark:border-dark-border overflow-hidden shadow-xs">
                 <div className="p-8 border-b border-gray-50 dark:border-dark-border flex items-center justify-between">
-                  <h3 className="text-lg font-black text-brand-navy dark:text-dark-text uppercase tracking-tight flex items-center">
+                  <h2 className="text-lg font-black text-brand-navy dark:text-dark-text uppercase tracking-tight flex items-center">
                     <Users className="w-5 h-5 mr-3 text-purple-500" />
                     {t('allergies.patient_usage', { defaultValue: 'Patient usage' })}
-                  </h3>
+                  </h2>
                   <div className="px-4 py-1.5 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 rounded-xl text-xs font-black uppercase tracking-widest border border-purple-100 dark:border-purple-800/30">
                     {usage.length} {t('allergies.affected_patients', { defaultValue: 'patients' })}
                   </div>
@@ -513,6 +609,7 @@ function AllergyDetail() {
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

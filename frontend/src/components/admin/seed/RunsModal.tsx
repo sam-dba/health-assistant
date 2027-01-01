@@ -4,6 +4,9 @@ import { History } from 'lucide-react';
 import { Badge, Button, EmptyState, PanelModal } from '@neuronection/assistant-ui';
 import { ErrorBanner } from '@neuronection/assistant-ui';
 import { PlanDocView } from './PlanDocView';
+import { seedErrorText } from '../../../utils/seedErrors';
+import { formatTimestamp } from '../../../lib/dateFormats';
+import { runModeLabel, runStatusLabel } from '../../../utils/seedStatus';
 import {
   getSeedRun,
   listSeedRuns,
@@ -97,9 +100,9 @@ export function RunsModal({
       onOpenChange={onOpenChange}
       title={t('seed_sources.runs.title', 'Run history')}
       bodyClassName="max-h-[60vh] overflow-y-auto"
-      headerIcon={<History className="h-5 w-5 text-blue-500" />}
+      headerIcon={<History className="h-5 w-5 text-blue-600" />}
     >
-      <ErrorBanner message={error ? `${error.code}: ${error.message}` : null} />
+      <ErrorBanner message={error ? seedErrorText(error, t) : null} />
       {selected ? (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
@@ -107,10 +110,12 @@ export function RunsModal({
               {t('seed_sources.runs.back', 'Back')}
             </Button>
             <Badge variant={STATUS_TONE[selected.status ?? ''] ?? 'secondary'}>
-              {selected.status ?? '—'}
+              {selected.status ? runStatusLabel(selected.status, t) : '—'}
             </Badge>
-            <span className="text-xs text-gray-500 dark:text-dark-muted">
-              {selected.mode} · {shortDigest(selected.digest)} · {selected.started_at ?? '—'}
+            <span className="text-xs text-muted-fg dark:text-dark-muted">
+              {selected.mode ? runModeLabel(selected.mode, t) : '—'} ·{' '}
+              {shortDigest(selected.digest)} ·{' '}
+              {selected.started_at ? formatTimestamp(new Date(selected.started_at)) : '—'}
             </span>
           </div>
           {selected.error && (
@@ -128,7 +133,7 @@ export function RunsModal({
           )}
           {selected.plan && Object.keys(selected.plan).length > 0 && (
             <section>
-              <h4 className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-dark-muted mb-1">
+              <h4 className="text-xs font-bold uppercase tracking-wide text-muted-fg dark:text-dark-muted mb-1">
                 {t('seed_sources.runs.plan', 'Recorded plan')}
               </h4>
               <PlanDocView plan={selected.plan as SeedPlanDoc} />
@@ -136,7 +141,7 @@ export function RunsModal({
           )}
           {selected.items && selected.items.length > 0 && (
             <section>
-              <h4 className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-dark-muted mb-1">
+              <h4 className="text-xs font-bold uppercase tracking-wide text-muted-fg dark:text-dark-muted mb-1">
                 {t('seed_sources.runs.items', 'Items')} ({selected.items.length})
               </h4>
               <ul className="text-xs">
@@ -148,7 +153,7 @@ export function RunsModal({
                     <code className="font-mono break-all">{item.seed_key ?? item.entity_id ?? '—'}</code>
                     <Badge variant="secondary">{item.action}</Badge>
                     {item.conflict && Object.keys(item.conflict).length > 0 && (
-                      <span className="text-amber-600 dark:text-amber-400">
+                      <span className="text-amber-700 dark:text-amber-400">
                         {String((item.conflict as { reason?: string }).reason ?? 'conflict')}
                       </span>
                     )}
@@ -159,7 +164,7 @@ export function RunsModal({
           )}
         </div>
       ) : loading ? (
-        <p className="text-sm text-gray-500 dark:text-dark-muted">
+        <p className="text-sm text-muted-fg dark:text-dark-muted">
           {t('seed_sources.runs.loading', 'Loading runs…')}
         </p>
       ) : runs.length === 0 ? (
@@ -178,16 +183,19 @@ export function RunsModal({
                 disabled={detailLoading}
                 className="flex w-full items-center gap-2 border-b border-gray-100 dark:border-dark-border py-2 text-left hover:bg-gray-50 dark:hover:bg-dark-bg/60"
               >
-                <Badge variant={run.mode === 'apply' ? 'default' : 'outline'}>{run.mode}</Badge>
-                <Badge variant={STATUS_TONE[run.status ?? ''] ?? 'secondary'}>
-                  {run.status ?? '—'}
+                <Badge variant={run.mode === 'apply' ? 'default' : 'outline'}>
+                  {run.mode ? runModeLabel(run.mode, t) : '—'}
                 </Badge>
-                <span className="text-xs text-gray-500 dark:text-dark-muted">
-                  {shortDigest(run.digest)} · {run.started_at ?? '—'}
+                <Badge variant={STATUS_TONE[run.status ?? ''] ?? 'secondary'}>
+                  {run.status ? runStatusLabel(run.status, t) : '—'}
+                </Badge>
+                <span className="text-xs text-muted-fg dark:text-dark-muted">
+                  {shortDigest(run.digest)} ·{' '}
+                  {run.started_at ? formatTimestamp(new Date(run.started_at)) : '—'}
                 </span>
                 {run.status === 'partial' && (
-                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                    {t('seed_sources.runs.partial', 'partial')}
+                  <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {t('seed_sources.runs.partial', 'Partial')}
                   </span>
                 )}
               </button>

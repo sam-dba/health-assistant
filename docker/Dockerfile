@@ -1,4 +1,4 @@
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS base
 
 WORKDIR /app
 
@@ -56,6 +56,25 @@ FROM base AS runtime
 # Copy only the uv environment from the deps stage.
 ENV PATH="/app/.venv/bin:$PATH"
 COPY --from=deps /app/.venv /app/.venv
+
+# WeasyPrint (the visit-summary PDF renderer) needs Pango/Cairo and a font at
+# runtime; the Python package is installed by deps, not these OS libraries.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgobject-2.0-0 \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libcairo2 \
+    libffi8 \
+    fonts-dejavu-core \
+    fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
+# Boot smoke: the image build fails unless WeasyPrint imports and renders a
+# trivial document with the installed native libraries and fonts (no network).
+# The Greek and Chinese text prove non-ASCII and CJK font paths too.
+RUN python -c "import weasyprint; weasyprint.HTML(string='<p>Σύνοψη επίσκεψης — 5,6 mmol/L · 就诊摘要</p>').write_pdf('/tmp/weasyprint-smoke.pdf')" \
+    && test -s /tmp/weasyprint-smoke.pdf \
+    && rm -f /tmp/weasyprint-smoke.pdf
 
 # Application code — allowlisted paths only (.dockerignore guards the rest).
 # Consolidated multi-source COPY so new backend files (e.g. alembic.ini) can't
