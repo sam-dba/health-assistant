@@ -217,7 +217,7 @@
     "no_past_events": "В этом месяце нет событий",
     "all_day": "Весь день",
     "app_name": "Health Assistant",
-    "care_directory": "Справочник ухода",
+    "care_directory": "Медсправочник",
     "unit": "Единица",
     "another_patient": "другой пациент",
     "viewing_other_patient": "Просмотр записи {{name}}",
@@ -237,7 +237,7 @@
   "footer": {
     "part_of": "Часть",
     "part_of_family": "Входит в Neuronection",
-    "family": "семейство",
+    "family": "семейства",
     "explore": "Обзор",
     "explore_projects": "Обзор проектов",
     "neuronection_family": "Семейство Neuronection",
