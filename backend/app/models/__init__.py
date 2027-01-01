@@ -44,6 +44,7 @@ from .doctor_model import DoctorModel
 from .document_model import DocumentModel
 from .examination_model import ExaminationModel
 from .export_import_job import ExportJobModel, ImportJobModel
+from .extension_catalog_model import CatalogEntryVersion, IntegrationCatalogState
 from .extension_source_model import (
     ExtensionConsent,
     ExtensionIsolationPosture,
@@ -73,10 +74,12 @@ from .integration_principal import (
     IntegrationPrincipalKind,
     IntegrationPrincipalStatus,
 )
+from .medication_dose_event import DoseEventStatus, MedicationDoseEvent
 from .notification import (
     Notification,
     NotificationCategory,
     NotificationChannel,
+    NotificationDedupClaim,
     NotificationDelivery,
     NotificationRecipient,
     NotificationSeverity,
@@ -97,6 +100,15 @@ from .notification_rule import (
 from .oauth import OAuthClient
 from .patient_access_grant import GrantPermission, GrantSource, GrantStatus, PatientAccessGrant
 from .patient_layout import PatientLayoutModel
+from .persona_model import (
+    AIPersona,
+    AIPersonaDefault,
+    AIPersonaLocale,
+    AIPersonaMediaAsset,
+    AIPersonaSkillDefault,
+    AIPersonaToolRule,
+    AIPersonaVersion,
+)
 from .proposal import Proposal, ProposalKind
 from .scim_group import ScimGroup, ScimGroupMember
 from .scim_token import ScimToken
@@ -108,6 +120,8 @@ from .seed_source_model import (
     SeedSource,
     SeedSourceVersion,
 )
+from .share_link import ShareLink, ShareLinkStatus
+from .skill_pack_model import AISkillPack, AISkillPackLocale, AISkillPackVersion
 from .system_integration import SystemIntegration
 from .system_setting import SystemSetting
 from .task_log import TaskLog
@@ -118,6 +132,7 @@ from .telemetry_model import (
 )
 from .tenant_model import TenantModel
 from .tenant_sso_config import TenantSSOConfig
+from .tool_policy_model import AIToolPolicy, AIToolPolicySet
 from .user_identity import UserIdentity
 from .user_integration import (
     IntegrationCredential,
@@ -126,16 +141,29 @@ from .user_integration import (
     UserIntegration,
 )
 from .user_model import Role, UserModel
+from .visit_summary import PatientSummaryState, VisitSummaryCache
 from .webauthn_credential import WebAuthnCredential
 
 __all__ = [
     "CODING_SYSTEMS",
     "AICallLog",
     "AIModel",
+    "AIPersona",
+    "AIPersonaDefault",
+    "AIPersonaLocale",
+    "AIPersonaMediaAsset",
+    "AIPersonaSkillDefault",
+    "AIPersonaToolRule",
+    "AIPersonaVersion",
     "AIPriceOverride",
     "AIProviderModel",
+    "AISkillPack",
+    "AISkillPackLocale",
+    "AISkillPackVersion",
     "AITaskAssignment",
     "AITaskDef",
+    "AIToolPolicy",
+    "AIToolPolicySet",
     "AccessElevation",
     "AllergyCatalog",
     "AllergyCategory",
@@ -156,6 +184,7 @@ __all__ = [
     "CalendarEventLink",
     "CalendarSyncLog",
     "CatalogAuditLog",
+    "CatalogEntryVersion",
     "ChatMessage",
     "ChatSession",
     "ClinicalEvent",
@@ -174,6 +203,7 @@ __all__ = [
     "DiagnosticReport",
     "DoctorModel",
     "DocumentModel",
+    "DoseEventStatus",
     "ErasureRequest",
     "EventAnatomyLink",
     "EventExaminationLink",
@@ -190,6 +220,7 @@ __all__ = [
     "ImmunizationStatus",
     "ImportJobModel",
     "InstanceSettingModel",
+    "IntegrationCatalogState",
     "IntegrationCredential",
     "IntegrationPrincipal",
     "IntegrationPrincipalKind",
@@ -198,9 +229,11 @@ __all__ = [
     "IntegrationSyncState",
     "Laboratory",
     "Medication",
+    "MedicationDoseEvent",
     "Notification",
     "NotificationCategory",
     "NotificationChannel",
+    "NotificationDedupClaim",
     "NotificationDelivery",
     "NotificationRecipient",
     "NotificationRule",
@@ -219,6 +252,7 @@ __all__ = [
     "PatientImmunization",
     "PatientLayoutModel",
     "PatientScope",
+    "PatientSummaryState",
     "Proposal",
     "ProposalKind",
     "ProvenanceModel",
@@ -235,6 +269,8 @@ __all__ = [
     "SeedItemProvenance",
     "SeedSource",
     "SeedSourceVersion",
+    "ShareLink",
+    "ShareLinkStatus",
     "SystemIntegration",
     "SystemSetting",
     "TaskLog",
@@ -252,6 +288,7 @@ __all__ = [
     "UserModel",
     "VaccineCatalog",
     "VersionedMixin",
+    "VisitSummaryCache",
     "WebAuthnCredential",
     "examination_doctors",
     "organization_doctors",

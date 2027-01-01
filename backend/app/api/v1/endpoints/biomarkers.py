@@ -6,9 +6,14 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogs.policy import DEFAULT_CATALOG_POLICY, CatalogUniqueViolation
+from app.catalogs.policy import (
+    DEFAULT_CATALOG_POLICY,
+    CatalogPolicyError,
+    CatalogUniqueViolation,
+    acting_role,
+)
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import RoleChecker, get_current_user
 from app.models.biomarker_model import (
     BiomarkerDefinition,
     BiomarkerReferenceRange,
@@ -87,9 +92,9 @@ async def get_units(
 async def create_unit(
     unit_in: UnitCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: TokenData = Depends(get_current_user),
+    current_user: TokenData = Depends(RoleChecker([Role.SYSTEM_ADMIN])),  # noqa: B008 -- framework default idiom (FastAPI/Pydantic)
 ):
-    """Create a new unit"""
+    """Create a new global unit (SYSTEM_ADMIN only)."""
     # Check if symbol exists
     result = await db.execute(select(Unit).where(Unit.symbol == unit_in.symbol))
     if result.scalar_one_or_none():
@@ -152,6 +157,8 @@ async def create_biomarker(
     """
     try:
         return await w.create_biomarker(db, current_user, biomarker)
+    except CatalogPolicyError:
+        raise
     except CatalogUniqueViolation:
         raise  # global handler → 409
     except ValueError as exc:
@@ -186,7 +193,7 @@ async def bulk_delete_biomarkers(
 
     try:
         # SYSTEM_ADMIN/ADMIN/MANAGER: any tenant row. USER: only own user-scope.
-        if DEFAULT_CATALOG_POLICY.create_scope(current_user.role) in (
+        if DEFAULT_CATALOG_POLICY.create_scope(acting_role(current_user)) in (
             CatalogScope.SYSTEM,
             CatalogScope.TENANT,
         ):
@@ -279,7 +286,7 @@ async def retry_biomarker_migration(
         raise HTTPException(status_code=404, detail="Biomarker not found")
 
     DEFAULT_CATALOG_POLICY.check_modify(
-        current_user.role,
+        acting_role(current_user),
         db_biomarker.scope,
         item_created_by=db_biomarker.created_by,
         actor_user_id=current_user.user_id,
@@ -360,7 +367,7 @@ async def remap_observations(
     if not db_target:
         raise HTTPException(status_code=404, detail="Target biomarker definition not found")
     DEFAULT_CATALOG_POLICY.check_modify(
-        current_user.role,
+        acting_role(current_user),
         db_target.scope,
         item_created_by=db_target.created_by,
         actor_user_id=current_user.user_id,
@@ -413,6 +420,8 @@ async def update_biomarker(
     """
     try:
         result = await w.update_biomarker(db, current_user, biomarker_id, biomarker_update)
+    except CatalogPolicyError:
+        raise
     except CatalogUniqueViolation:
         raise  # global handler → 409
     except ValueError as exc:
@@ -487,7 +496,7 @@ async def create_reference_range(
     """Add a stratified reference range. Write access inherited from the parent."""
     bio = await _load_parent_biomarker(biomarker_id, current_user, db)
     DEFAULT_CATALOG_POLICY.check_modify(
-        current_user.role,
+        acting_role(current_user),
         bio.scope,
         item_created_by=bio.created_by,
         actor_user_id=current_user.user_id,
@@ -533,7 +542,7 @@ async def update_reference_range(
     """Update a stratified reference range. Write access inherited from the parent."""
     bio = await _load_parent_biomarker(biomarker_id, current_user, db)
     DEFAULT_CATALOG_POLICY.check_modify(
-        current_user.role,
+        acting_role(current_user),
         bio.scope,
         item_created_by=bio.created_by,
         actor_user_id=current_user.user_id,
@@ -575,7 +584,7 @@ async def delete_reference_range(
     """Delete a stratified reference range. Write access inherited from the parent."""
     bio = await _load_parent_biomarker(biomarker_id, current_user, db)
     DEFAULT_CATALOG_POLICY.check_modify(
-        current_user.role,
+        acting_role(current_user),
         bio.scope,
         item_created_by=bio.created_by,
         actor_user_id=current_user.user_id,

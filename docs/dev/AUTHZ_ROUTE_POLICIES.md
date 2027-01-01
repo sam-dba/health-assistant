@@ -4,8 +4,8 @@
 
 Every route with its principal class, the permission the central gate
 requires and the scope it must be held at — resolved from
-`backend/app/core/authz/route_policy.py` (the declaration of record, ADR
-0054 Phase 1b) against the route inventory (the class baseline).
+`backend/app/core/authz/route_policy.py` (the declaration of record, Phase 1b)
+against the route inventory (the class baseline).
 `—` means the route is enforced by its class mechanism (public metadata,
 auth bootstrap, token principals, WebSockets) or is auth-only self-service.
 Regenerate with:
@@ -50,7 +50,12 @@ public docs tree.
 | Route | Class | Permission | Required scope | Rule |
 |---|---|---|---|---|
 | `GET /api/v1/admin/integrations` | `session` | `integration:manage` | `tenant` | `admin-integrations-collection` |
+| `GET /api/v1/admin/integrations/catalog/source` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
 | `GET /api/v1/admin/integrations/registration-failures` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
+| `POST /api/v1/admin/integrations/catalog/import` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
+| `POST /api/v1/admin/integrations/catalog/refresh` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
+| `POST /api/v1/admin/integrations/catalog/reset` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
+| `POST /api/v1/admin/integrations/catalog/source` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
 | `POST /api/v1/admin/integrations/{domain}/disable` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
 | `POST /api/v1/admin/integrations/{domain}/enable` | `session` | `integration:manage` | `tenant` | `admin-integrations` |
 
@@ -91,6 +96,12 @@ public docs tree.
 | `POST /api/v1/admin/tenants/{tenant_id}/sso` | `session` | `settings:write` | `tenant` | `admin-tenant-sso-configs` |
 | `POST /api/v1/admin/tenants/{tenant_id}/sso/{config_id}/test-connection` | `session` | `settings:write` | `tenant` | `admin-tenant-sso-config-test` |
 
+### `admin_status`
+
+| Route | Class | Permission | Required scope | Rule |
+|---|---|---|---|---|
+| `GET /api/v1/admin/system/status` | `session` | `settings:read` | `system` | `admin-system-status` |
+
 ### `admin_storage`
 
 | Route | Class | Permission | Required scope | Rule |
@@ -121,19 +132,35 @@ public docs tree.
 | Route | Class | Permission | Required scope | Rule |
 |---|---|---|---|---|
 | `DELETE /api/v1/ai-assistance/sessions/{session_id}` | `session` | `ai:use` | `grant` | `ai-assistance` |
+| `DELETE /api/v1/chat/sessions/{session_id}` | `session` | `ai:use` | `grant` | `chat` |
 | `GET /api/v1/ai-assistance/sessions` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `GET /api/v1/ai-assistance/sessions/{session_id}/messages` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `GET /api/v1/ai-assistance/sessions/{session_id}/tree` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `GET /api/v1/ai-assistance/tools` | `session` | `ai:use` | `grant` | `ai-assistance` |
+| `GET /api/v1/chat/sessions` | `session` | `ai:use` | `grant` | `chat` |
+| `GET /api/v1/chat/sessions/{session_id}/messages` | `session` | `ai:use` | `grant` | `chat` |
+| `GET /api/v1/chat/sessions/{session_id}/tree` | `session` | `ai:use` | `grant` | `chat` |
+| `GET /api/v1/tools/catalog` | `session` | `ai:use` | `grant` | `tools-catalog` |
 | `PATCH /api/v1/ai-assistance/sessions/{session_id}` | `session` | `ai:use` | `grant` | `ai-assistance` |
+| `PATCH /api/v1/chat/sessions/{session_id}` | `session` | `ai:use` | `grant` | `chat` |
 | `POST /api/v1/ai-assistance/assist` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/messages/{message_id}/edit` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/messages/{message_id}/regenerate` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/messages/{message_id}/select` | `session` | `ai:use` | `grant` | `ai-assistance` |
+| `POST /api/v1/ai-assistance/sessions/{session_id}/persona` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/sessions/{session_id}/resume` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/sessions/{session_id}/tasks/{proposal_id}/resolve` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/stream` | `session` | `ai:use` | `grant` | `ai-assistance` |
 | `POST /api/v1/ai-assistance/transcribe` | `session` | `ai:use` | `grant` | `ai-assistance` |
+| `POST /api/v1/chat/assist` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/messages/{message_id}/edit` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/messages/{message_id}/regenerate` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/messages/{message_id}/select` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/sessions/{session_id}/persona` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/sessions/{session_id}/resume` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/sessions/{session_id}/tasks/{proposal_id}/resolve` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/stream` | `session` | `ai:use` | `grant` | `chat` |
+| `POST /api/v1/chat/transcribe` | `session` | `ai:use` | `grant` | `chat` |
 
 ### `ai_config`
 
@@ -142,6 +169,9 @@ public docs tree.
 | `DELETE /api/v1/ai-config/models/{model_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `DELETE /api/v1/ai-config/providers/{provider_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `DELETE /api/v1/ai-config/task-assignments/{assignment_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
+| `DELETE /api/v1/ai/models/{model_id}` | `session` | `ai:config_write` | `own` | `ai-models-item` |
+| `DELETE /api/v1/ai/providers/{provider_id}` | `session` | `ai:config_write` | `own` | `ai-providers-item` |
+| `DELETE /api/v1/ai/tasks/{assignment_id}` | `session` | `ai:config_write` | `own` | `ai-tasks-item` |
 | `GET /api/v1/ai-config/default-for-task/{task_type}` | `session` | `ai:config_read` | `own` | `ai-config` |
 | `GET /api/v1/ai-config/models/{model_id}` | `session` | `ai:config_read` | `own` | `ai-config` |
 | `GET /api/v1/ai-config/provider-presets` | `public` | — (auth/class mechanism) | — | `public-ai-presets` |
@@ -155,15 +185,32 @@ public docs tree.
 | `GET /api/v1/ai-config/task-assignments/active/{task_type}` | `session` | `ai:config_read` | `own` | `ai-config` |
 | `GET /api/v1/ai-config/task-assignments/{assignment_id}` | `session` | `ai:config_read` | `own` | `ai-config` |
 | `GET /api/v1/ai-config/usage` | `session` | `ai:config_read` | `own` | `ai-config` |
+| `GET /api/v1/ai/models/{model_id}` | `session` | `ai:config_read` | `own` | `ai-models-item` |
+| `GET /api/v1/ai/providers` | `session` | `ai:config_read` | `own` | `ai-providers` |
+| `GET /api/v1/ai/providers/{provider_id}` | `session` | `ai:config_read` | `own` | `ai-providers-item` |
+| `GET /api/v1/ai/providers/{provider_id}/fetch-external-models` | `session` | `ai:config_read` | `own` | `ai-providers-item` |
+| `GET /api/v1/ai/providers/{provider_id}/models` | `session` | `ai:config_read` | `own` | `ai-providers-item` |
+| `GET /api/v1/ai/providers/{provider_id}/with-models` | `session` | `ai:config_read` | `own` | `ai-providers-item` |
+| `GET /api/v1/ai/tasks` | `session` | `ai:config_read` | `own` | `ai-tasks` |
+| `GET /api/v1/ai/tasks/active/{task_type}` | `session` | `ai:config_read` | `own` | `ai-tasks-item` |
+| `GET /api/v1/ai/tasks/{assignment_id}` | `session` | `ai:config_read` | `own` | `ai-tasks-item` |
 | `POST /api/v1/ai-config/providers` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `POST /api/v1/ai-config/providers/{preset_key}/setup` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `POST /api/v1/ai-config/providers/{provider_id}/models` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `POST /api/v1/ai-config/task-assignments` | `session` | `ai:config_write` | `own` | `ai-config` |
+| `POST /api/v1/ai/providers` | `session` | `ai:config_write` | `own` | `ai-providers` |
+| `POST /api/v1/ai/providers/{preset_key}/setup` | `session` | `ai:config_write` | `own` | `ai-providers-item` |
+| `POST /api/v1/ai/providers/{provider_id}/models` | `session` | `ai:config_write` | `own` | `ai-providers-item` |
+| `POST /api/v1/ai/tasks` | `session` | `ai:config_write` | `own` | `ai-tasks` |
 | `PUT /api/v1/ai-config/models/{model_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `PUT /api/v1/ai-config/providers/{provider_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `PUT /api/v1/ai-config/providers/{provider_id}/set-default` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `PUT /api/v1/ai-config/settings` | `session` | `ai:config_write` | `own` | `ai-config` |
 | `PUT /api/v1/ai-config/task-assignments/{assignment_id}` | `session` | `ai:config_write` | `own` | `ai-config` |
+| `PUT /api/v1/ai/models/{model_id}` | `session` | `ai:config_write` | `own` | `ai-models-item` |
+| `PUT /api/v1/ai/providers/{provider_id}` | `session` | `ai:config_write` | `own` | `ai-providers-item` |
+| `PUT /api/v1/ai/providers/{provider_id}/set-default` | `session` | `ai:config_write` | `own` | `ai-providers-item` |
+| `PUT /api/v1/ai/tasks/{assignment_id}` | `session` | `ai:config_write` | `own` | `ai-tasks-item` |
 
 ### `ai_pricing`
 
@@ -199,6 +246,7 @@ public docs tree.
 | `GET /api/v1/analytics/anomalies` | `session` | `clinical:read` | `grant` | `analytics` |
 | `GET /api/v1/analytics/available-categories` | `session` | `clinical:read` | `grant` | `analytics` |
 | `GET /api/v1/analytics/category/{category_name}` | `session` | `clinical:read` | `grant` | `analytics` |
+| `GET /api/v1/analytics/cgm` | `session` | `clinical:read` | `grant` | `analytics` |
 | `GET /api/v1/analytics/dashboard` | `session` | `clinical:read` | `grant` | `analytics` |
 | `GET /api/v1/analytics/reference-ranges` | `session` | `clinical:read` | `grant` | `analytics` |
 | `GET /api/v1/analytics/summary` | `session` | `clinical:read` | `grant` | `analytics` |
@@ -277,7 +325,7 @@ public docs tree.
 | `PATCH /api/v1/biomarkers/{biomarker_id}` | `session` | `catalog:create` | `grant` | `biomarkers-item` |
 | `POST /api/v1/biomarkers/` | `session` | `catalog:create` | `grant` | `biomarkers-collection` |
 | `POST /api/v1/biomarkers/bulk-delete` | `session` | `catalog:moderate` | `grant` | `biomarkers-bulk-delete` |
-| `POST /api/v1/biomarkers/units` | `session` | `catalog:create` | `grant` | `biomarkers-units` |
+| `POST /api/v1/biomarkers/units` | `session` | `catalog:create` | `system` | `biomarkers-units` |
 | `POST /api/v1/biomarkers/{biomarker_id}/reference-ranges` | `session` | `catalog:create` | `grant` | `biomarker-ranges` |
 | `POST /api/v1/biomarkers/{biomarker_id}/remap` | `session` | `catalog:moderate` | `tenant` | `biomarkers-migration-action` |
 | `POST /api/v1/biomarkers/{biomarker_id}/retry-migration` | `session` | `catalog:moderate` | `tenant` | `biomarkers-migration-action` |
@@ -489,23 +537,30 @@ public docs tree.
 | `DELETE /api/v1/integrations/{domain}/api/{integration_id}/{path:path}` | `tokenless_hmac` | — (auth/class mechanism) | — | `integration-hmac` |
 | `GET /api/v1/integrations/active` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/available` | `session` | `integration:connect` | `own` | `integrations` |
+| `GET /api/v1/integrations/catalog` | `session` | `integration:connect` | `own` | `integrations` |
+| `GET /api/v1/integrations/catalog/assets/{asset_id}` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/host-profile` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/instance/{integration_id}/debug-logs` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/instance/{integration_id}/details` | `session` | `integration:connect` | `own` | `integrations` |
+| `GET /api/v1/integrations/instance/{integration_id}/diagnostics` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/instance/{integration_id}/proposals` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/instance/{integration_id}/proposals/{proposal_id}` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/{domain}/api/{integration_id}/{path:path}` | `tokenless_hmac` | — (auth/class mechanism) | — | `integration-hmac` |
 | `GET /api/v1/integrations/{domain}/config-flow` | `session` | `integration:connect` | `own` | `integrations` |
+| `GET /api/v1/integrations/{domain}/consent` | `session` | `integration:consent` | `own` | `integration-consent-official` |
 | `GET /api/v1/integrations/{domain}/documentation` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/{domain}/oauth/callback` | `session` | `integration:connect` | `own` | `integrations` |
 | `GET /api/v1/integrations/{domain}/schema` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/instance/{integration_id}/action/{action_id}` | `session` | `integration:connect` | `own` | `integrations` |
+| `POST /api/v1/integrations/instance/{integration_id}/pause` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/instance/{integration_id}/proposals/{proposal_id}/resolve` | `session` | `integration:connect` | `own` | `integrations` |
+| `POST /api/v1/integrations/instance/{integration_id}/resume` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/instance/{integration_id}/rotate-secret` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/instance/{integration_id}/sync` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/instance/{integration_id}/toggle-debug` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/{domain}/api/{integration_id}/{path:path}` | `tokenless_hmac` | — (auth/class mechanism) | — | `integration-hmac` |
 | `POST /api/v1/integrations/{domain}/config-flow` | `session` | `integration:connect` | `own` | `integrations` |
+| `POST /api/v1/integrations/{domain}/consent` | `session` | `integration:consent` | `own` | `integration-consent-official` |
 | `POST /api/v1/integrations/{domain}/notification-action/{integration_id}/{action_id}` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/{domain}/oauth/start` | `session` | `integration:connect` | `own` | `integrations` |
 | `POST /api/v1/integrations/{domain}/webhook/{integration_id}` | `tokenless_hmac` | — (auth/class mechanism) | — | `integration-hmac` |
@@ -518,12 +573,16 @@ public docs tree.
 | `GET /` | `public` | — (auth/class mechanism) | — | `public-root` |
 | `GET /.well-known/smart-configuration` | `public` | — (auth/class mechanism) | — | `public-smart-config` |
 | `GET /health` | `public` | — (auth/class mechanism) | — | `public-health` |
+| `GET /metrics` | `public` | — (auth/class mechanism) | — | `public-metrics` |
 
 ### `me`
 
 | Route | Class | Permission | Required scope | Rule |
 |---|---|---|---|---|
+| `DELETE /api/v1/me` | `session` | `lifecycle:request` | `own` | `me-self-erase` |
+| `GET /api/v1/me/profile` | `session` | — (auth/class mechanism) | — | `me-self-service` |
 | `PATCH /api/v1/me/password` | `session` | — (auth/class mechanism) | — | `me-self-service` |
+| `PATCH /api/v1/me/timezone` | `session` | — (auth/class mechanism) | — | `me-self-service` |
 
 ### `me_access`
 
@@ -684,11 +743,90 @@ public docs tree.
 | `PUT /api/v1/patients/{patient_id}` | `session` | `patient:write` | `grant` | `patients-item` |
 | `PUT /api/v1/patients/{patient_id}/layout` | `session` | `patient:write` | `grant` | `patients-layout` |
 
+### `personas`
+
+| Route | Class | Permission | Required scope | Rule |
+|---|---|---|---|---|
+| `DELETE /api/v1/personas/{persona_id}` | `session` | `persona:write` | `own` | `personas-item` |
+| `GET /api/v1/personas` | `session` | `persona:read` | `own` | `personas-collection` |
+| `GET /api/v1/personas/bootstrap` | `session` | `persona:read` | `own` | `personas-bootstrap` |
+| `GET /api/v1/personas/default` | `session` | `persona:read` | `own` | `personas-default` |
+| `GET /api/v1/personas/media/{asset_id}` | `session` | `persona:read` | `own` | `personas-media-item` |
+| `GET /api/v1/personas/media/{asset_id}/thumb` | `session` | `persona:read` | `own` | `personas-media-item` |
+| `GET /api/v1/personas/skills/catalog` | `session` | `persona:read` | `own` | `personas-skills-catalog` |
+| `GET /api/v1/personas/tools` | `session` | `persona:read` | `own` | `personas-tools` |
+| `GET /api/v1/personas/{persona_id}` | `session` | `persona:read` | `own` | `personas-item` |
+| `GET /api/v1/personas/{persona_id}/locales` | `session` | `persona:read` | `own` | `personas-item` |
+| `GET /api/v1/personas/{persona_id}/skills` | `session` | `persona:read` | `own` | `personas-item` |
+| `GET /api/v1/personas/{persona_id}/tools` | `session` | `persona:read` | `own` | `personas-item` |
+| `PATCH /api/v1/personas/{persona_id}` | `session` | `persona:write` | `own` | `personas-item` |
+| `POST /api/v1/personas` | `session` | `persona:write` | `own` | `personas-collection` |
+| `POST /api/v1/personas/localize` | `session` | `persona:write` | `own` | `personas-localize` |
+| `POST /api/v1/personas/media` | `session` | `persona:write` | `own` | `personas-media-collection` |
+| `POST /api/v1/personas/{persona_id}/duplicate` | `session` | `persona:write` | `own` | `personas-item` |
+| `POST /api/v1/personas/{persona_id}/preview` | `session` | `persona:write` | `own` | `personas-item` |
+| `PUT /api/v1/personas/default` | `session` | `persona:write` | `own` | `personas-default` |
+| `PUT /api/v1/personas/{persona_id}/locales` | `session` | `persona:write` | `own` | `personas-item` |
+| `PUT /api/v1/personas/{persona_id}/skills` | `session` | `persona:write` | `own` | `personas-item` |
+| `PUT /api/v1/personas/{persona_id}/tools` | `session` | `persona:write` | `own` | `personas-item` |
+
+### `personas_admin`
+
+| Route | Class | Permission | Required scope | Rule |
+|---|---|---|---|---|
+| `DELETE /api/v1/admin/personas/{persona_id}` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `DELETE /api/v1/admin/personas/{persona_id}/draft` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `DELETE /api/v1/admin/system/personas/{persona_id}` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `DELETE /api/v1/admin/system/personas/{persona_id}/draft` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `GET /api/v1/admin/personas` | `session` | `persona:read` | `tenant` | `admin-personas-collection` |
+| `GET /api/v1/admin/personas/default` | `session` | `persona:read` | `tenant` | `admin-personas-default` |
+| `GET /api/v1/admin/personas/tool-policy` | `session` | `persona:read` | `tenant` | `admin-personas-tool-policy` |
+| `GET /api/v1/admin/personas/{persona_id}` | `session` | `persona:read` | `tenant` | `admin-personas-item` |
+| `GET /api/v1/admin/personas/{persona_id}/diff` | `session` | `persona:read` | `tenant` | `admin-personas-item` |
+| `GET /api/v1/admin/personas/{persona_id}/locales` | `session` | `persona:read` | `tenant` | `admin-personas-locales` |
+| `GET /api/v1/admin/personas/{persona_id}/versions` | `session` | `persona:read` | `tenant` | `admin-personas-item` |
+| `GET /api/v1/admin/system/personas` | `session` | `persona:read` | `system` | `admin-system-personas-collection` |
+| `GET /api/v1/admin/system/personas/default` | `session` | `persona:read` | `system` | `admin-system-personas-default` |
+| `GET /api/v1/admin/system/personas/tool-policy` | `session` | `persona:read` | `system` | `admin-system-personas-tool-policy` |
+| `GET /api/v1/admin/system/personas/{persona_id}` | `session` | `persona:read` | `system` | `admin-system-personas-item` |
+| `GET /api/v1/admin/system/personas/{persona_id}/diff` | `session` | `persona:read` | `system` | `admin-system-personas-item` |
+| `GET /api/v1/admin/system/personas/{persona_id}/locales` | `session` | `persona:read` | `system` | `admin-system-personas-locales` |
+| `GET /api/v1/admin/system/personas/{persona_id}/versions` | `session` | `persona:read` | `system` | `admin-system-personas-item` |
+| `PATCH /api/v1/admin/personas/{persona_id}` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `PATCH /api/v1/admin/system/personas/{persona_id}` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `POST /api/v1/admin/personas` | `session` | `persona:write` | `tenant` | `admin-personas-collection` |
+| `POST /api/v1/admin/personas/default/lock` | `session` | `persona:write` | `tenant` | `admin-personas-default-lock` |
+| `POST /api/v1/admin/personas/localize` | `session` | `persona:write` | `tenant` | `admin-personas-localize` |
+| `POST /api/v1/admin/personas/{persona_id}/archive` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `POST /api/v1/admin/personas/{persona_id}/duplicate` | `session` | `persona:write` | `tenant` | `admin-personas-duplicate` |
+| `POST /api/v1/admin/personas/{persona_id}/locales/{locale}/review` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `POST /api/v1/admin/personas/{persona_id}/publish` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `POST /api/v1/admin/personas/{persona_id}/restore` | `session` | `persona:write` | `tenant` | `admin-personas-item` |
+| `POST /api/v1/admin/system/personas` | `session` | `persona:write` | `system` | `admin-system-personas-collection` |
+| `POST /api/v1/admin/system/personas/default/lock` | `session` | `persona:write` | `system` | `admin-system-personas-default-lock` |
+| `POST /api/v1/admin/system/personas/localize` | `session` | `persona:write` | `system` | `admin-system-personas-localize` |
+| `POST /api/v1/admin/system/personas/{persona_id}/archive` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `POST /api/v1/admin/system/personas/{persona_id}/duplicate` | `session` | `persona:write` | `system` | `admin-system-personas-duplicate` |
+| `POST /api/v1/admin/system/personas/{persona_id}/locales/{locale}/review` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `POST /api/v1/admin/system/personas/{persona_id}/publish` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `POST /api/v1/admin/system/personas/{persona_id}/restore` | `session` | `persona:write` | `system` | `admin-system-personas-item` |
+| `PUT /api/v1/admin/personas/default` | `session` | `persona:write` | `tenant` | `admin-personas-default` |
+| `PUT /api/v1/admin/personas/tool-policy` | `session` | `persona:write` | `tenant` | `admin-personas-tool-policy` |
+| `PUT /api/v1/admin/system/personas/default` | `session` | `persona:write` | `system` | `admin-system-personas-default` |
+| `PUT /api/v1/admin/system/personas/tool-policy` | `session` | `persona:write` | `system` | `admin-system-personas-tool-policy` |
+
 ### `public_config`
 
 | Route | Class | Permission | Required scope | Rule |
 |---|---|---|---|---|
 | `GET /api/v1/config/public` | `public` | — (auth/class mechanism) | — | `public-config` |
+
+### `public_share`
+
+| Route | Class | Permission | Required scope | Rule |
+|---|---|---|---|---|
+| `GET /share` | `public` | — (auth/class mechanism) | — | `public-share` |
+| `POST /share` | `public` | — (auth/class mechanism) | — | `public-share` |
 
 ### `readiness`
 
@@ -768,14 +906,32 @@ public docs tree.
 
 | Route | Class | Permission | Required scope | Rule |
 |---|---|---|---|---|
+| `DELETE /api/v1/admin/system/users/{user_id}` | `session` | `user:deactivate` | `system` | `admin-system-users-item` |
+| `DELETE /api/v1/admin/users/{user_id}` | `session` | `user:deactivate` | `tenant` | `admin-users-item` |
 | `DELETE /api/v1/users/me` | `session` | `lifecycle:request` | `own` | `users-self-erase` |
 | `DELETE /api/v1/users/{user_id}` | `session` | `user:deactivate` | `tenant` | `users-item` |
+| `GET /api/v1/admin/system/users` | `session` | `user:read` | `system` | `admin-system-users-collection` |
+| `GET /api/v1/admin/system/users/{user_id}` | `session` | `user:read` | `system` | `admin-system-users-item` |
+| `GET /api/v1/admin/users` | `session` | `user:read` | `tenant` | `admin-users-collection` |
+| `GET /api/v1/admin/users/{user_id}` | `session` | `user:read` | `tenant` | `admin-users-item` |
+| `GET /api/v1/me` | `session` | — (auth/class mechanism) | — | `me-self-read` |
 | `GET /api/v1/users` | `session` | `user:read` | `tenant` | `users-collection` |
 | `GET /api/v1/users/me` | `session` | — (auth/class mechanism) | — | `users-self-read` |
 | `GET /api/v1/users/{user_id}` | `session` | `user:read` | `tenant` | `users-item` |
+| `POST /api/v1/admin/system/users` | `session` | `user:invite` | `system` | `admin-system-users-collection` |
+| `POST /api/v1/admin/system/users/bulk` | `session` | `user:role_assign` | `system` | `admin-system-users-bulk` |
+| `POST /api/v1/admin/system/users/{user_id}/force-logout` | `session` | `user:deactivate` | `system` | `admin-system-users-item-security-action` |
+| `POST /api/v1/admin/system/users/{user_id}/reset-password` | `session` | `user:deactivate` | `system` | `admin-system-users-item-security-action` |
+| `POST /api/v1/admin/users` | `session` | `user:invite` | `tenant` | `admin-users-collection` |
+| `POST /api/v1/admin/users/bulk` | `session` | `user:role_assign` | `tenant` | `admin-users-bulk` |
+| `POST /api/v1/admin/users/{user_id}/force-logout` | `session` | `user:deactivate` | `tenant` | `admin-users-item-security-action` |
+| `POST /api/v1/admin/users/{user_id}/reset-password` | `session` | `user:deactivate` | `tenant` | `admin-users-item-security-action` |
 | `POST /api/v1/users` | `session` | `user:invite` | `tenant` | `users-collection` |
+| `POST /api/v1/users/bulk` | `session` | `user:role_assign` | `tenant` | `users-bulk` |
 | `POST /api/v1/users/{user_id}/force-logout` | `session` | `user:deactivate` | `tenant` | `users-item-security-action` |
 | `POST /api/v1/users/{user_id}/reset-password` | `session` | `user:deactivate` | `tenant` | `users-item-security-action` |
+| `PUT /api/v1/admin/system/users/{user_id}` | `session` | `user:role_assign` | `system` | `admin-system-users-item` |
+| `PUT /api/v1/admin/users/{user_id}` | `session` | `user:role_assign` | `tenant` | `admin-users-item` |
 | `PUT /api/v1/users/{user_id}` | `session` | `user:role_assign` | `tenant` | `users-item` |
 
 ### `vaccines`
@@ -802,6 +958,6 @@ public docs tree.
 
 ## Enforcement summary
 
-- 475 routes resolve under the central resolver; 362 session routes enforce a permission + scope at the gate.
-- 113 routes are class-mechanism or auth-only self-service (public metadata, auth bootstrap, token principals, WebSockets, per-user self-service).
+- 611 routes resolve under the central resolver; 492 session routes enforce a permission + scope at the gate.
+- 119 routes are class-mechanism or auth-only self-service (public metadata, auth bootstrap, token principals, WebSockets, per-user self-service).
 - A route that resolves to nothing is denied (fail closed) and fails `scripts/authz_inventory.py check`.

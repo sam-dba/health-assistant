@@ -31,8 +31,27 @@
   --color-brand-800: #1e40af;
   --color-brand-900: #1e3a8a;
   --color-brand-navy: #1a2b4b;
-  --color-brand-cyan: #0088cc;
-  --color-brand-cyanHover: #0077b3;
+  --color-brand-cyan: #0077b3;
+  --color-brand-cyan-hover: #006699;
+
+  /* Semantic AA tokens (light + dark resolved via theme.css). */
+  --color-fg: var(--as-fg);
+  --color-muted-fg: var(--as-muted-fg);
+  --color-surface: var(--as-surface);
+  --color-surface-raised: var(--as-surface-raised);
+  --color-muted: var(--as-muted);
+  --color-primary: var(--as-primary);
+  --color-primary-fg: var(--as-primary-fg);
+  --color-primary-tint: var(--as-primary-tint);
+  --color-primary-on-tint: var(--as-primary-on-tint);
+  --color-success: var(--as-success);
+  --color-success-fg: var(--as-success-fg);
+  --color-warning: var(--as-warning);
+  --color-warning-fg: var(--as-warning-fg);
+  --color-danger: var(--as-danger);
+  --color-danger-fg: var(--as-danger-fg);
+  --color-ai: var(--as-ai);
+  --color-ai-fg: var(--as-ai-fg);
 
   --color-dark-bg: #0f172a;
   --color-dark-surface: #1e293b;
@@ -42,6 +61,11 @@
   --color-dark-primary: #3b82f6;
   --color-dark-hover: #1e293b;
 
+  /* Layer scale (low -> high): content < sticky toolbar (450) < header (500)
+     < header popovers/panels (550-600) < mobile sidebar backdrop (900) <
+     sidebar (950) < modal/backdrop (1000) < popover menus (1050) < drawers
+     (1100) < toasts (1200). Modals/popovers must use the tokens below so the
+     app shell (header, sidebar, side panels) always stays underneath them. */
   --z-index-dropdown: 100;
   --z-index-modal: 1000;
   --z-index-popover: 1050;
@@ -137,6 +161,20 @@
 
 @utility safe-right {
   padding-right: env(safe-area-inset-right);
+}
+
+/* Token scope for a persona switcher mounted on the brand-colored chat
+   drawer header — keeps the library trigger legible without deep selectors
+   into library internals (plan 247 §3). */
+@layer utilities {
+  .persona-switcher-on-brand {
+    --as-fg: #ffffff;
+    --as-muted-fg: rgb(255 255 255 / 0.95);
+    --as-secondary: rgb(0 0 0 / 0.2);
+    --as-secondary-fg: #ffffff;
+    --as-border: rgb(255 255 255 / 0.75);
+    --as-focus-ring: #ffffff;
+  }
 }
 
 @layer utilities {
@@ -246,6 +284,7 @@
 
   #root {
     min-height: 100vh;
+    min-height: 100dvh;
   }
 
   /* Custom scrollbar for dark mode */
@@ -266,7 +305,7 @@
 
   /* Global focus rings for dark mode inputs/buttons */
   .dark *:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid var(--as-focus-ring);
     outline-offset: 2px;
   }
 
@@ -406,3 +445,105 @@
   background: transparent;
 }
 
+
+/* ── Sidebar navigation selection hierarchy ─────────────────────────────
+   Library SidebarNav gives a group trigger and its active child the same
+   primary tinted pill. Keep one clear selected item (the leaf) and render
+   the ancestor group as a calm heading row instead. Styling lives on the
+   library's data-as hooks/tokens so it stays layered-safe. */
+[data-as="sidebar-nav"] button[data-as-nav-item][aria-current="page"] {
+  position: relative;
+  font-weight: 600;
+}
+[data-as="sidebar-nav"] button[data-as-nav-item][aria-current="page"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 1.15rem;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: var(--as-primary);
+}
+[data-as="sidebar-nav"].w-20 button[data-as-nav-item][aria-current="page"]::before {
+  display: none;
+}
+[data-as="sidebar-nav"]
+  li:has(button[data-as-nav-parent-id][aria-current="page"])
+  > button[data-as-nav-group-id] {
+  background-color: transparent;
+  color: var(--as-fg);
+  font-weight: 600;
+}
+[data-as="sidebar-nav"]
+  li:has(button[data-as-nav-parent-id][aria-current="page"])
+  > button[data-as-nav-group-id]:hover {
+  background-color: var(--as-muted);
+}
+[data-as="sidebar-nav"]
+  li:has(button[data-as-nav-parent-id][aria-current="page"])
+  > button[data-as-nav-group-id]
+  > svg:first-child {
+  color: var(--as-muted-fg);
+}
+
+/* ── Workspace container-query layout (0023 W3) ─────────────────────────
+   Scoped to the opt-in container path only; the legacy MasterDetailLayout
+   markup (no data-workspace-mode="container" ancestor) is unaffected. */
+[data-workspace-mode="container"] [data-workspace-layout="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+[data-workspace-mode="container"] [data-workspace-layout="true"] > [data-workspace-sidebar="true"] {
+  display: none;
+}
+[data-workspace-mode="container"] [data-workspace-layout="true"] > [data-workspace-separator="true"] {
+  display: none;
+}
+@container (min-width: 960px) {
+  [data-workspace-mode="container"] [data-workspace-layout="true"][data-workspace-show-detail="true"][data-workspace-has-separator="true"] {
+    grid-template-columns:
+      minmax(0, var(--ha-workspace-list-width, 420px))
+      1.5rem
+      minmax(0, 1fr);
+  }
+  [data-workspace-mode="container"] [data-workspace-layout="true"][data-workspace-show-detail="true"][data-workspace-has-separator="false"] {
+    grid-template-columns:
+      minmax(0, var(--ha-workspace-list-width, 420px))
+      minmax(0, 1fr);
+  }
+  [data-workspace-mode="container"] [data-workspace-layout="true"] > [data-workspace-separator="true"] {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    width: 1.5rem;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    cursor: col-resize;
+    touch-action: none;
+    border-radius: 0.25rem;
+    outline: none;
+  }
+  [data-workspace-mode="container"] [data-workspace-layout="true"] > [data-workspace-separator="true"]:focus-visible {
+    outline: 2px solid var(--as-focus-ring);
+    outline-offset: 2px;
+  }
+}
+@container (min-width: 1200px) {
+  [data-workspace-mode="container"] [data-workspace-layout="true"][data-workspace-has-sidebar="true"][data-workspace-show-detail="true"][data-workspace-has-separator="true"] {
+    grid-template-columns:
+      minmax(0, 200px)
+      minmax(0, var(--ha-workspace-list-width, 420px))
+      1.5rem
+      minmax(0, 1fr);
+  }
+  [data-workspace-mode="container"] [data-workspace-layout="true"][data-workspace-has-sidebar="true"] > [data-workspace-sidebar="true"] {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+}

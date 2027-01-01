@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { uploadDocument } from '../../services/documentService';
@@ -20,12 +20,16 @@ import { listOrganizations, createOrganization, Organization } from '../../servi
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { ExaminationGroupManager, type ExamGroup, type FileWithGroup } from './ExaminationGroupManager';
 import { isMobileDevice } from '../../utils/deviceUtils';
+import { localToday } from '../../utils/localToday';
 import { getTempPreviewUrl } from '../../services/documentService';
 import { FilePreviewManager } from '../../components/ui/FilePreviewManager';
 import { DocumentCard } from '../../components/ui/DocumentCard';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StickyToolbar } from '../../components/ui/StickyToolbar';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { formatDoctorName } from '../../utils/doctorName';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
 
 function ExaminationUpload() {
   const { t } = useTranslation();
@@ -36,7 +40,7 @@ function ExaminationUpload() {
   const [activePreview, setActivePreview] = useState<{ url: string; name: string; type: string; isBackendProcessed?: boolean; localFile?: File } | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [patientId, setPatientId] = useState('');
-  const [examinationDate, setExaminationDate] = useState<string | undefined>(new Date().toISOString().split('T')[0]);
+  const [examinationDate, setExaminationDate] = useState<string | undefined>(localToday());
   const [notes, setNotes] = useState('');
   const [patientNotes, setPatientNotes] = useState('');
   const [category, setCategory] = useState('');
@@ -55,6 +59,9 @@ function ExaminationUpload() {
   // New states for Smart Mode and Bulk Create
   const [isSmartMode, setIsSmartMode] = useState(true);
   const [isBulkMode, setIsBulkMode] = useState(false);
+  const modeFieldId = useId();
+  const smartModeLabelId = `${modeFieldId}-smart-label`;
+  const bulkModeLabelId = `${modeFieldId}-bulk-label`;
   
   // States for new Bulk Upload Manager
   const [bulkFiles, setBulkFiles] = useState<FileWithGroup[]>([]);
@@ -66,7 +73,7 @@ function ExaminationUpload() {
       setBulkGroups([{
         id: Math.random().toString(36).substr(2, 9),
         name: 'Examination 1',
-        date: new Date().toISOString().split('T')[0],
+        date: localToday(),
         category: 'Clinical',
         doctorIds: [],
         notes: '',
@@ -230,12 +237,12 @@ function ExaminationUpload() {
     e.preventDefault();
     
     if (!patientId) {
-      alert(t('examinations.upload_no_patient'));
+      toast.error(t('examinations.upload_no_patient'));
       return;
     }
 
     if (!navigator.onLine && (files.length > 0 || bulkFiles.length > 0)) {
-       alert('You are currently offline. New examinations with file uploads require an active connection. Your current notes have been saved as a draft.');
+       toast.info(t('examinations.upload_offline_draft', { defaultValue: 'You are offline. New uploads need a connection; your notes were saved as a draft.' }));
        return;
     }
 
@@ -243,10 +250,10 @@ function ExaminationUpload() {
       const unassignedCount = bulkFiles.filter(f => f.groupId === null).length;
       if (unassignedCount > 0) {
         showConfirmation({
-          title: 'Unassigned Documents',
-          message: `You have ${unassignedCount} document(s) that are not assigned to any examination group. These will NOT be uploaded. Do you want to continue?`,
-          confirmLabel: 'Upload Anyway',
-          cancelLabel: 'Go Back',
+          title: t('examinations.unassigned_documents_title'),
+          message: t('examinations.unassigned_documents_message', { count: unassignedCount }),
+          confirmLabel: t('examinations.upload_anyway'),
+          cancelLabel: t('examinations.go_back'),
           confirmVariant: 'danger',
           onConfirm: () => executeSubmit()
         });
@@ -324,7 +331,7 @@ function ExaminationUpload() {
       }
     } catch (error) {
       console.error('Upload failed:', error);
-      alert(t('examinations.upload_failed'));
+      toast.error(apiDetail(error) || t('examinations.upload_failed'));
     } finally {
       setUploading(false);
     }
@@ -370,7 +377,7 @@ function ExaminationUpload() {
       setDiscoveredDoctors(prev => prev.filter(d => d !== name));
     } catch (err) {
       console.error("Failed to create doctor", err);
-      alert(t('examinations.upload_doctor_add_failed'));
+      toast.error(apiDetail(err) || t('examinations.upload_doctor_add_failed'));
     } finally {
       setIsCreatingDoctor(false);
     }
@@ -383,7 +390,7 @@ function ExaminationUpload() {
       setSelectedOrganizationId(newOrg.id);
     } catch (err) {
       console.error("Failed to create organization", err);
-      alert(t('organizations.failed_save'));
+      toast.error(apiDetail(err) || t('organizations.failed_save'));
     }
   };
 
@@ -394,7 +401,7 @@ function ExaminationUpload() {
       setCategory(newCat.name);
     } catch (err) {
       console.error("Failed to create category", err);
-      alert(t('examinations.upload_category_failed'));
+      toast.error(apiDetail(err) || t('examinations.upload_category_failed'));
     }
   };
 
@@ -422,7 +429,7 @@ function ExaminationUpload() {
             {hasDraft && (
               <button 
                 onClick={restoreDraft}
-                className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 rounded-xl text-sm font-bold border border-amber-100 dark:border-amber-800 transition-all hover:bg-amber-100"
+                className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400 rounded-xl text-sm font-bold border border-amber-100 dark:border-amber-800 transition-all hover:bg-amber-100"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>{t('examinations.upload_restore_draft')}</span>
@@ -445,15 +452,18 @@ function ExaminationUpload() {
         <div className="flex flex-col md:flex-row gap-4 p-4 bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30 rounded-2xl">
           <div className="flex-1 flex items-center justify-between">
             <div className="flex flex-col">
-              <span className="text-sm font-bold text-gray-900 dark:text-dark-text flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-blue-500" />
+              <span id={smartModeLabelId} className="text-sm font-bold text-gray-900 dark:text-dark-text flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-blue-600" aria-hidden="true" />
                 {t('ai_labels.smart_extraction_ai', 'Smart Extraction AI')}
                 <ActiveTaskBadge taskType="ocr" className="ml-2" />
               </span>
-              <span className="text-[10px] text-gray-500 dark:text-dark-muted">{t('ai_labels.smart_extraction_hint', 'AI will auto-fill date, doctors, and notes from documents')}</span>
+              <span className="text-[10px] text-muted-fg dark:text-dark-muted">{t('ai_labels.smart_extraction_hint', 'AI will auto-fill date, doctors, and notes from documents')}</span>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={isSmartMode}
+              aria-labelledby={smartModeLabelId}
               onClick={() => setIsSmartMode(!isSmartMode)}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-hidden ${isSmartMode ? 'bg-blue-600' : 'bg-gray-200 dark:bg-dark-border'}`}
             >
@@ -463,12 +473,15 @@ function ExaminationUpload() {
           <div className="w-px bg-blue-100 dark:bg-blue-900/30 hidden md:block" />
           <div className="flex-1 flex items-center justify-between">
             <div className="flex flex-col">
-              <span className="text-sm font-bold text-gray-900 dark:text-dark-text flex items-center gap-2">
-                <FileText className="w-4 h-4 text-indigo-500" />{t('examinations.upload_bulk_create')}</span>
-              <span className="text-[10px] text-gray-500 dark:text-dark-muted">{t('examinations.upload_bulk_desc')}</span>
+              <span id={bulkModeLabelId} className="text-sm font-bold text-gray-900 dark:text-dark-text flex items-center gap-2">
+                <FileText className="w-4 h-4 text-indigo-600" aria-hidden="true" />{t('examinations.upload_bulk_create')}</span>
+              <span className="text-[10px] text-muted-fg dark:text-dark-muted">{t('examinations.upload_bulk_desc')}</span>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={isBulkMode}
+              aria-labelledby={bulkModeLabelId}
               onClick={() => {
                 const newBulk = !isBulkMode;
                 setIsBulkMode(newBulk);
@@ -483,7 +496,7 @@ function ExaminationUpload() {
 
         {isBulkMode && (
           <div className="flex items-center gap-2 p-3 bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-100 dark:border-indigo-900/20 rounded-xl">
-            <Info className="w-4 h-4 text-indigo-500 shrink-0" />
+            <Info className="w-4 h-4 text-indigo-600 shrink-0" />
             <p className="text-[10px] text-indigo-700 dark:text-indigo-400 font-medium">
               <strong>{t('examinations.upload_bulk_instructions')}</strong> Add documents to the top area, then drag them into examination bubbles below. You can create as many examination bubbles as needed. Each bubble represents a separate clinical visit.
             </p>
@@ -554,7 +567,7 @@ function ExaminationUpload() {
                     className="flex items-center justify-center px-4 py-3 border-2 border-dashed border-gray-300 dark:border-dark-border rounded-xl hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-all cursor-pointer text-blue-600 dark:text-blue-400 font-bold text-sm"
                   >
                     <Plus className="h-5 w-5 mr-2" />
-                    {files.length === 0 ? 'Select Documents' : 'Add More'}
+                    {files.length === 0 ? t('examinations.select_documents') : t('examinations.add_more')}
                   </label>
                 </div>
                 
@@ -595,7 +608,7 @@ function ExaminationUpload() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between mb-2 px-1">
-                      <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">{t('examinations.upload_category')}</label>
+                      <label className="text-xs font-black text-muted-fg uppercase tracking-widest ml-1">{t('examinations.upload_category')}</label>
                       <AIAssistButton 
                         taskType="magic_fill_examination"
                         context={{ patientId }}
@@ -618,7 +631,7 @@ function ExaminationUpload() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">{t('organizations.title')}</label>
+                    <label className="text-xs font-black text-muted-fg uppercase tracking-widest ml-1">{t('organizations.title')}</label>
                     <OrganizationSelector
                       organizations={availableOrganizations}
                       selectedId={selectedOrganizationId}
@@ -629,7 +642,7 @@ function ExaminationUpload() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">{t('examinations.upload_doctors_optional')}</label>
+                  <label className="text-xs font-black text-muted-fg uppercase tracking-widest ml-1">{t('examinations.upload_doctors_optional')}</label>
                   
                   {discoveredDoctors.length > 0 && (
                     <div className="mb-3 flex flex-wrap gap-2 animate-in fade-in slide-in-from-left-2 duration-300">
@@ -642,7 +655,7 @@ function ExaminationUpload() {
                           className="flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-100 dark:border-indigo-900/30 hover:bg-indigo-100 transition-all shadow-xs"
                         >
                           <Sparkles className="w-3 h-3" />
-                          <span>Add suggested: Dr. {name}</span>
+                          <span>{t('examinations.add_suggested_doctor', { name: formatDoctorName(name) })}</span>
                         </button>
                       ))}
                     </div>
@@ -663,8 +676,9 @@ function ExaminationUpload() {
             {(!isBulkMode) && (
               <div className="animate-in fade-in slide-in-from-top-4 duration-500 space-y-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-dark-muted mb-2">{t('examinations.upload_patient_notes_optional')}</label>
+                  <label htmlFor="examination-patient-notes" className="block text-sm font-medium text-gray-700 dark:text-dark-muted mb-2">{t('examinations.upload_patient_notes_optional')}</label>
                   <textarea
+                    id="examination-patient-notes"
                     value={patientNotes}
                     onChange={(e) => setPatientNotes(e.target.value)}
                     placeholder={t('examinations.upload_patient_notes_placeholder')}
@@ -680,8 +694,8 @@ function ExaminationUpload() {
           <div className="animate-in fade-in slide-in-from-top-4 duration-500 space-y-6">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-black text-gray-400 uppercase tracking-widest">
-                  {t('examination_detail.header.category', 'Category')} <span className="text-gray-300 normal-case font-medium tracking-normal">(Optional — AI will auto-extract if not set)</span>
+                <label className="text-xs font-black text-muted-fg uppercase tracking-widest">
+                  {t('examination_detail.header.category', 'Category')} <span className="text-muted-fg normal-case font-medium tracking-normal">(Optional — AI will auto-extract if not set)</span>
                 </label>
                 <AIAssistButton
                   taskType="magic_fill_examination"
@@ -705,8 +719,9 @@ function ExaminationUpload() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-dark-muted mb-2">{t('examinations.upload_patient_notes_optional')}</label>
+              <label htmlFor="examination-smart-patient-notes" className="block text-sm font-medium text-gray-700 dark:text-dark-muted mb-2">{t('examinations.upload_patient_notes_optional')}</label>
               <textarea
+                id="examination-smart-patient-notes"
                 value={patientNotes}
                 onChange={(e) => setPatientNotes(e.target.value)}
                 placeholder={t('examinations.upload_patient_notes_placeholder')}

@@ -23,14 +23,14 @@ export const DerivedStep: React.FC<DerivedStepProps> = ({ step, title, descripti
     <div className="space-y-4">
       <div className="flex items-start gap-3">
         {step.completed ? (
-          <CheckCircle2 className="w-6 h-6 text-green-500 shrink-0 mt-0.5" />
+          <CheckCircle2 className="w-6 h-6 text-green-700 dark:text-green-400 shrink-0 mt-0.5" />
         ) : (
-          <Info className="w-6 h-6 text-blue-500 shrink-0 mt-0.5" />
+          <Info className="w-6 h-6 text-blue-600 shrink-0 mt-0.5" />
         )}
         <div>
           <h3 className="text-lg font-bold text-brand-navy dark:text-dark-text">{title}</h3>
           {step.optional && (
-            <span className="inline-block mt-1 text-[11px] font-medium uppercase tracking-wide text-gray-400 dark:text-dark-muted">
+            <span className="inline-block mt-1 text-[11px] font-medium uppercase tracking-wide text-muted-fg dark:text-dark-muted">
               {t('setup.optional')}
             </span>
           )}
@@ -47,8 +47,8 @@ export const DerivedStep: React.FC<DerivedStepProps> = ({ step, title, descripti
         }`}
       >
         {step.completed
-          ? t('setup.derived_complete')
-          : t('setup.derived_auto_hint')}
+          ? t('setup.step_complete')
+          : t('setup.step_auto_checked')}
       </div>
     </div>
   );

@@ -11,17 +11,1486 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Dependency security updates.** Frontend overrides update `cross-spawn` to
+  7.1.2 and `minimatch` to 11.0.28, closing the Windows command-injection and
+  quadratic compile-time advisories. The optional local-AI `transformers` floor
+  is raised to 5.25.0 (model-pin bypass), with `uv.lock` synced and the
+  Dependabot hold moved to the next major. `orjson` and `pillow` advisories
+  remain unfixed upstream and stay documented in the pip-audit exceptions.
+- **Scoped catalog credentials are capped at tenant reach on catalog updates.**
+  Catalog delete/update/promote, concept/edge writes and stratified reference
+  range writes now route their role check through `acting_role()` too, so a
+  scoped `SYSTEM_ADMIN` token is treated as a tenant ADMIN and cannot attempt
+  system-scoped writes that fail under row-level security.
+
 ### Added
 
 - **Russian (ru) interface language.** The UI now ships a complete Russian
-  dictionary (3,399 keys, CLDR-complete `one`/`few`/`many`/`other` plurals),
+  dictionary (CLDR-complete `one`/`few`/`many`/`other` plurals, merged with the 0.18.x catalogue),
   registered across the locale registry, the settings `localization.language`
   enum, the date-fns locale map and the family translation gate (which gained
   Russian plural support in its CLDR tables).
 
 ### Changed
 
+- **Responsive layouts, stable split workspaces, and accessible table/tab/modal surfaces.** On measured fixed routes (task monitor, examination detail tabs, biomarker trends, document detail, medication/allergy detail, integration detail, tenant administration, allergy/vaccination lists and audit viewer), long labels, titles and metadata now wrap within their panels at phone/tablet widths, and the navigation shell keeps primary actions visible. Task monitor and tenant management use one stable-height sticky action bar with full-width stacked phone controls, collapsible filters and loading shells that stay in place while data loads; examination and document lists use a remembered split width (280–720px, pointer- and keyboard-resizable separator, single page scroll) with bounded document/text viewer regions, and integration detail keeps a single scroll owner. Patient-owned tables across task monitor, examination documents, document biomarkers, medication history, allergy reactions, integration raw data, biomarker history and biomarker list now use compact responsive data tables with sticky headers/action columns, mobile cards and localized labels/empty/error/retry states. Medication, allergy and integration detail tabs use accessible tab semantics with small-screen wrapping and exact URL allowlists (`?tab=` falls back to overview for unknown/encoded values), tenant and integration admin modals use the shared dialog/typed-confirmation patterns (Escape/backdrop cancel only), and the audit viewer scrolls its table with a sticky time context at phone widths. Existing wide-screen containers and global typography/target tokens are unchanged.
+- **Navigation access, role directory and admin shell consolidation.** Navigation now takes the signed-in role from the verified session claims and waits for the access mirror before rendering role- and permission-gated entries (a checking-access skeleton replaces partial navigation); the sign-in check is bounded and offers a generic localized error with Retry and Sign out instead of an endless spinner. Managers gain the Care Directory (patients, doctors and organizations) while role and permission gates stay fail-closed, and sidebar groups open one at a time with the active group re-expanding on navigation. Settings and admin shells use one segment-safe active highlight and one Back control targeting the last valid app route (falling back to the dashboard), with validated same-app route memory that resets across session, tenant and role boundaries. The layer switcher shows only permitted layers (App and My Settings always, Tenant for admin/manager roles with settings access, System for system admins with settings access) and a loading placeholder while access is pending.
+- **Responsive shell, navigation and wizard layout.** Phones and focused settings/admin shells now render the page's sole accessible `h1` visibly (while desktop non-focused shells keep it screen-reader accessible and the header carries the visible title); focused admin headers replace the patient context with tenant name + role + scope badge, and settings panels show a localized scope banner. The mobile navigation drawer composes the shared `PanelModal` for dialog semantics (labels, Escape, focus trap/restore, scroll lock, background inert, safe overlay click) without changing the current mobile navigation structure; the sidebar collapses inactive groups, auto-scrolls the active item into view and compacts at 768px-tall viewports. Setup wizards show compact one-line progress and hide the vertical step list before the active step on phones, with one primary action and an accessible status above the footer. The patient detail page uses a compact sub-header with tabs/actions and MRN/age identity chips. Tenant switches and failed patient-list fetches clear stale patient context in memory before/around the request without wiping queued offline drafts. App-scoped `--ha-z-*` layer tokens and W1 popup-layer conversions keep overlays above shell chrome.
+- **Verification tooling (internal).** Added the plan 0022 W5 dual-theme axe/visual/read-only-guard verification harness, manual-evidence checker, baseline ratchet, DB invariant checks and closure manifest gate; no product UI behavior changes.
+- **UX performance investigation tooling (internal).** Expanded the `@perf` UX matrix probe to measure TTFB, LCP, long tasks and `PerformanceResourceTiming` API fan-out for the dashboard, examinations, examination-detail, notifications, notifications-triggers and settings-personas routes, with 3-run cold/warm medians and a 500 ms route-delay experiment, writing a normalized `ux-perf-summary.json` (no cookies, headers or resource IDs); supports the plan 0020 W2 investigation only, no product UI behavior changes.
+
+### Fixed
+
+- **A medication's schedule is shown as it was saved.** The medication API did
+  not translate the stored FHIR timing back, so every medication read as "1x
+  daily" and saving the edit form overwrote the real schedule. The calendars
+  now space doses by the period instead of the dose count, and match weekdays
+  in every UI language.
+- **Telemetry biomarker history now shows on the detail page and dashboard.**
+  The detail page defaulted every telemetry metric to the last 24 hours, so a
+  device whose last reading was older than a day opened to "No historical data
+  available"; it now defaults to 7 days. Dashboard cards now load a recent
+  hourly telemetry series (7 days, falling back to 30-day daily) instead of
+  only the monthly all-time bucket, so telemetry cards render their sparkline
+  and latest value while clinical biomarkers keep their all-time history.
+- **The doctor page lists every visit the doctor is on.** It filtered the 50
+  newest visits in the browser, so a doctor seen only earlier showed "0
+  examinations". `GET /api/v1/examinations` now takes a `doctor_id` filter, and
+  its pages are ordered by date and then id, so visits on the same day cannot
+  repeat or go missing between pages.
+- **WCAG 2.5.8 touch-target hardening (≥24×24 CSS px) and anatomy category-color
+  contrast.** The anatomy category filter chips, figure select and Clear
+  button, the audit viewer row copy/expand controls and page-size select, the
+  biomarker list's 14px info icon, the clinical-event back/graph/anatomy
+  buttons, the examination detail restore-draft/show-more/less/inline controls
+  and the catalog `InfoSection` toggle now carry ≥24×24 hit areas via
+  padding/min-size only (no handler, API, permission or tenant-scoping
+  changes). Active anatomy category surfaces (filter chips, detail category
+  tile/badge/`View graph`, graph-modal `Open`, graph node labels) now use the
+  pinned per-hue AA foreground (`#000000` on the category hues + substance,
+  `#ffffff` on `#6b7280` other) instead of white-on-hue (1.92–3.96:1), and the
+  `View graph` hover no longer alters the pinned background (category-less
+  class-concept-only structures resolve their `class_concept_slug`/class
+  concept to the matching category hue, falling back to `CATEGORY_COLORS.OTHER`
+  `#6b7280` with pinned `#ffffff` foreground (4.83:1), never
+  white-on-transparent). A deterministic
+  source scanner (`type-targets.test.ts`), rendered target/state assertions, a
+  base-tree handler/visibility snapshot and shared audit-capture guards keep
+  the fixes from regressing.
+- **Phone `/anatomy` no longer squeezes the body map and detail pane side by
+  side.** Below the `md` breakpoint the panes stack full-width instead of
+  competing for a fixed 240px row, so the detail content is readable and
+  unclipped at 320–390px (the selected-structure detail pane renders above the
+  body map — see the selection-result entry below); the ≥768px desktop
+  side-by-side layout is unchanged.
+- **Keyboard focus is now visible on the anatomy figure select in light
+  theme.** The resized figure select suppressed the browser focus outline
+  without a replacement, leaving keyboard users without a focus indicator in
+  light theme; it now carries the family focus ring (`2px` solid
+  `--as-focus-ring` outline, `2px` offset) on `:focus-visible`, matching the
+  dark-theme ring and the other resized controls.
+- **Anatomy graph legend labels are localized.** The relations-graph modal
+  legend showed hard-coded English category names (e.g. "Organ Part"); it now
+  renders the same localized category labels as the anatomy explorer chips and
+  the legend tooltip (no new copy — existing category keys).
+- **Phone `/anatomy` detail pane no longer collapses under a tall body map.**
+  Once the seeded body figure renders at phone widths, the stacked detail pane
+  could shrink to zero height (flex scroll containers lose their automatic
+  minimum); below `md` the pane now flows naturally and the page scrolls,
+  keeping the detail/landing content visible and reachable.
+- **Phone `/anatomy` shows the selection result immediately.** Below `md` the
+  selected-structure detail/landing pane now stacks above the body map, so a
+  tapped structure is visible in the first screenful instead of below the
+  full-height figure; the ≥768px desktop map-left/detail-right layout is
+  unchanged.
+- **Dashboard calendar view dropdown now works and stays in sync.** The
+  calendar card exposes a view-style dropdown; selecting a view previously
+  snapped back to the configured default because `UniversalCalendar` reset its
+  uncontrolled state on every render, and the card did not wire the dropdown to
+  its layout config. The dropdown now updates the card config (and the edit-mode
+  settings view) immediately, and `defaultView` only re-syncs when the prop
+  actually changes.
+- **Wider, safer calendar event popups.** Event popups now use a wider
+  `max-w-2xl` dialog and examination preview content switches to a single
+  column when embedded (container-query breakpoints instead of viewport
+  breakpoints), so notes and attachment cards use the full popup width.
+  Attachment filenames show up to two lines with word wrapping; long unbroken
+  notes/rich text wrap inside their cards app-wide (`FormattedText` and
+  examination notes/previews); examination/clinical-event popup header
+  subtitles show a short type label instead of a truncated notes snippet with
+  an ellipsis.
+- **Calendar popup layering and responsive display.** Calendar event popups
+  now sit above the app shell with the standard modal layer token (full-viewport
+  backdrop covers the header, sidebar and mobile navigation), use dialog
+  semantics + Escape/scroll-lock, and adapt padding/height on narrow windows.
+  Low-z overlays across the app (delivery details, persona generate dialog,
+  patient picker, calendar fallback modal, mobile graph filters) were aligned
+  to the modal layer; card action menus and task popovers use the popover
+  layer. Examination impressions in popups render through `FormattedText` too.
+- **Calendar cards no longer show raw HTML/Markdown text.** Calendar event
+  subtitles (clinical events, examinations, medications, occurrences) are
+  collapsed to plain-text snippets at the adapter boundary, so timeline,
+  month, schedule, history, and dashboard cards never display markup such as
+  `<p>…</p>` or `**…**`; full rich descriptions render safely through
+  `FormattedText` in the event summary modal and clinical event detail page.
+- **Smooth, shell-preserving page and tab transitions.** URL-synced detail tabs
+  no longer remount the page on click (Biomarkers, Examinations, Patients,
+  Notifications, AI Assistant, Anatomy), so tab switches are instant with no
+  blank flash; the layout keeps the shell mounted, resets content scroll only
+  on real page changes, and uses a layout-stable content skeleton inside the
+  shell while lazy routes load. Page-level loading states across the app now
+  share that skeleton instead of blank spinners, and tab auto-scroll targets
+  the actual scroll container and respects reduced-motion preferences.
+- **Integration setup wizard: selectable steps and clear Back navigation.** The
+  setup step pills (Details, Permissions, Configure, Done) are now buttons:
+  users can jump back to any visited step (current step marked `aria-current`;
+  unreached or blocked steps disabled), and the embedded Configure step labels
+  its back action “Back” instead of “Cancel”.
+- **Responsive calendar / health timeline card and full calendar views.** Timeline
+  now honours `timelineDays` (card default 3, page default 7), uses responsive
+  full-height day lanes with wrapping event cards instead of clipped
+  horizontal columns, and shows one compact empty state when the range has no
+  events. Calendar month view fits the card/page height with a responsive grid,
+  colour-coded day dots on compact widths and a selected-day agenda panel;
+  Schedule covers the next 30 days with grouped day headers; This month shows
+  all events in the anchor month (including ongoing conditions) rather than
+  only past events. Calendar card settings are translated (six locales) with
+  switch semantics, and medication scheduling now falls back to a time when
+  `time_of_day` is empty so calendar pages no longer drop active medications.
+  The calendar page is now a full-bleed workspace (no card-in-page frame, single
+  `h1` header with the schedule title/subtitle and full-width controls).
+- **API reference auth examples use explicit token placeholders.** The register/login response snippets in `docs/dev/api.md` now show `<single-use-invite-token>`, `<access-token>` and `<refresh-token>` instead of JWT-shaped sample strings, keeping the documentation safe for secret scanners.
+
+### Added
+
+- **UX viewport/accessibility matrix harness (advisory CI).** Added the
+  Playwright + axe route/tag inventory (`frontend/e2e/routes.ts`,
+  `ux-matrix.spec.ts`, `playwright.ux.config.ts`), `test:ux`,
+  `test:ux:negative` and `test:ux:mutate` scripts, a non-blocking CI matrix job
+  with demo-database seeding, pinned services, browser cache and scrubbed
+  JSON report upload, and shared app primitives for full-width list surfaces,
+  workspace split panes, stable sticky action bars and layout-stable async
+  states.
+- **Safer offline queue and session-boundary wipe.** Offline queueing is
+  restricted to idempotent patient-scoped clinical create/update requests
+  (bounded and expiring, no headers/CSRF stored, no payload logging); logout,
+  refresh failure, dead boot, resetSession and tenant switch/exit share one
+  session wipe (localStorage, IndexedDB, caches, in-memory stores).
+- **Recoverable render errors.** Added top-level and route-level error
+  boundaries keeping shell/navigation intact with retry/back.
+- **Correctness, clinical truth and admin hardening (0021).** Reference ranges
+  are formatted (no raw float artifacts) across exam cards/tables, trends and
+  snapshot chrome; exam observations carry the resolved server range so a value
+  printed inside its range is never flagged HIGH; empty vitals show a neutral
+  "No data" state with a Log Reading CTA; anatomy categories fall back safely;
+  detail pages warn and offer a switch when a deep link belongs to another
+  patient; diagnosis chips use semantic healthy/resolved/warning/danger tones;
+  Biomarkers export produces CSV and print is clearly labelled; demo document
+  provenance is labelled; biomarkers detail uses accessible scrollable tabs,
+  a single Log Reading CTA and a neutral Manual source badge; catalog metadata
+  and persona counts/pagination are corrected; notification preferences are
+  labelled distinctly from Settings.
+- **Admin truth and scope boundaries (0021 W2).** System Data & Cost supports a
+  read-only `scope=global` view for unscoped human SYSTEM_ADMIN sessions only
+  (tenant ADMIN, scoped PAT/integration principals and switched sessions are
+  refused; conflicting/unknown scope returns 422; overrides remain tenant-scoped
+  and reads/writes write audit rows); user-scope AI config shows inherited
+  organization providers read-only; user detail filters SYSTEM_ADMIN assignment
+  by caller role with step-up + typed email confirmation and shows real account
+  status; persona default probes are gated/quiet (missing admin default returns
+  an empty 200); import job history loads and refreshes with translated statuses;
+  user management, system integrations and the anatomy atlas use inline
+  errors/busy states, accessible switches and library confirmation/empty states.
+- **Form, delete and offline reliability (0021 W3).** Save failures surface
+  inline/toast without closing forms; confirmation dialogs hold a busy state and
+  surface errors; document polling cleans up its timer and shows a retryable
+  load error; page-level alerts are replaced with toasts; offline queueing is
+  allowlisted/bounded/expiring with a shared async session wipe.
+- **Copy and navigation truth (0021 W4).** Shared doctor-name formatting removes
+  "Dr. Dr." duplicates; setup breadcrumbs stop duplicating the terminal label;
+  fake collaborator avatars are removed; the task-monitor stalled callout only
+  renders when jobs are stalled; `/` redirects to `/dashboard`; dashboard layout
+  actions are localized with a modal name dialog and confirmation; catalog and
+  record action vocabulary is aligned; allergy typical reactions, medication
+  Discontinue globally and clinical-event status actions are wired; document/
+  print labels are corrected. Six-locale dictionaries updated.
+- **User and developer documentation information architecture.** Split the
+  public docs into user and developer guides (`docs/user/`, `docs/dev/`),
+  converted the navigation tree to the audiences form, added the getting
+  started, glossary, FAQ, general troubleshooting and developer overview
+  pages, and updated relative links across the documentation set.
+
+### Changed
+
+- **Documentation paths and generated visual tour location updated.** Moved the
+  core guides under `docs/user/` and `docs/dev/`, repointed README, security,
+  deployment and installer messages to the new paths, tagged remaining code
+  fences, and updated the UI capture config, gallery generator and tour
+  manifest to write `docs/user/visual-tour.md`.
+
+- **Shared UI library bumped to `@neuronection/assistant-ui@0.102.1`.** Picks up
+  the enterprise kit (DataTable, ScrollRegion, Pagination, labelled Select/
+  Checkbox/RadioGroup, Tabs, canonical dark tokens, async CommandPalette,
+  modal size alignment, FilterBar intent/range and FilterRail `onClose`) and
+  the declaration shard fix for `./user-menu`. The Health filter adapter now
+  handles the library's range filter value variant.
+
+- **Dependency security overrides refreshed.** Updated transitive
+  `es-toolkit` (1.53.1) and `postcss-selector-parser` (7.1.8) overrides so the
+  production pnpm audit gate is clean.
+
+- **Remaining 0021 interaction surfaces closed.** Replaced every native
+  `alert()`/`window.confirm()` with toast/ConfirmationModal; localized the
+  upload, Magic Fill, file-preview, reminder, calendar-cloud, notification-rule,
+  doctor/organization, patient, admin users/OAuth/agent-settings and lazy-route
+  copy in six locales; added error toasts to every delete/unlink confirmation
+  path; added add-occurrence, resolve, hold and reactivate actions on the
+  clinical-event detail; added shared class facets (and category) for the
+  medication, vaccine and allergy catalogs; default dates use the local
+  calendar date.
+
+- **Shared UI library enterprise kit verified against a local tarball
+  (HITL-UX-04 E; publish held by HITL-UX-11 B).** Built/verified DataTable,
+  ScrollRegion, Pagination, Select, Checkbox, RadioGroup, Tabs, canonical dark
+  tokens and AA contrast pairs, async CommandPalette states, modal wrapping,
+  ChatDrawer description, FilterBar intent/range facets and focusable table
+  scroll regions on the assistant-ui branch; Toast/settings-kit/PageHeader and
+  global typography/target floor remain held per signed HITL decisions.
+
+### Changed
+
+- **List pages use integrated full-width rows instead of floating card
+  stacks.** `/examinations`, `/documents`, `/events`, `/medications`,
+  `/allergies` and `/vaccinations` default list views now use one
+  divider-separated list surface with card-system tokens only at the
+  container level; explicit grid views remain card grids. Master-detail
+  workspaces use CSS-grid panes with `minmax(0, 1fr)` and no fixed pane
+  heights.
+- **Scoped machine credentials are capped at their tenant in AI pricing
+  endpoints; 422 validation responses no longer echo submitted input.**
+  Tenant ADMIN remains tenant-scoped; unscoped human SYSTEM_ADMIN sessions
+  retain cross-tenant price administration.
+
+### Fixed
+
+- **Creating a clinical event with a `coding_system` no longer answers 500 after saving it.**
+  `POST /api/v1/clinical-events` committed the event and then failed serialising it
+  (`'str' object has no attribute 'value'`), because the post-commit re-fetch returned the
+  session's copy still holding the request's plain string. The re-fetch now reloads the row, so
+  the create answers with the event instead of an error that made clients retry and duplicate it.
+
+- **Dashboard biomarker cards: no empty-state CTA or redundant status chip, fuller titles.**
+  Removed the dashboard card “Log Reading” buttons and the “No data available”
+  status chip (the value already shows “--”); long biomarker names now wrap up
+  to two lines before clamping instead of truncating on one line.
+- **Contrast tokens and AA theme sweep (0022 W3).** Replaced the inherited
+  dark primary/foreground pair with explicit AA values in `theme.css`, added
+  semantic contrast tokens (`fg`, `muted-fg`, `surface`, `primary`, status
+  tones) to the Tailwind theme, fixed brand-cyan and its hover token to pass
+  white text contrast, switched the dark focus outline to `--as-focus-ring`,
+  and upgraded the brand-header persona switcher tokens. Replaced low-contrast
+  raw grays, semantic text colors and dimmed text opacity across app surfaces
+  with AA tokens/tones in light and dark themes, fixed the 404 numeral, and
+  added continuously enforced `theme-contrast.test.ts` CSS/cascade/contrast
+  fixtures, a source scanner and component checks. Tenant security policy now
+  shows explicit ON/OFF role states and default placeholders for empty session
+  limits; deferred treatment/event contrast work remains under HITL-UX-12 A.
+- **Visual verification pass across 320–2560px, tablet, mobile and dark themes.**
+  Removed horizontal clipping on biomarkers, task monitor, examination detail,
+  correlative analytics, tenant management, AI provider cards and document
+  detail (0/756 route-viewport overflow runs); patient summary card headers
+  wrap instead of overlapping their action buttons; the AI phone toolbar keeps
+  its mode tabs on one row; provider cards stay within 320px; and W1/W2
+  accessibility follow-ups label the offline-toast close, document view/filter
+  controls, examination edit/new/date controls, biomarker perspective trigger,
+  notification bell count, sidebar family link and user-menu trigger, and
+  patient biomarker tiles without label-content-name mismatches.
+- **A scoped credential owned by a system admin creates tenant-scoped catalog rows.** A personal
+  access token carries its owner's role name but is capped at tenant reach; a SYSTEM_ADMIN
+  owner's token therefore landed catalog creates (biomarkers, medications, allergies, vaccines,
+  anatomy) in the system scope, which its tenant-bound row-level-security context refuses, so
+  `POST /api/v1/biomarkers/` answered 500. Such a create now lands tenant-scoped, like an ADMIN's.
+  A human SYSTEM_ADMIN session still creates system rows.
+
+- **Accessible names, labels, switch semantics and form associations (0022 W1).**
+  Icon-only controls in the W1-enumerated shell, settings, notification, admin,
+  record, treatment/event and AI files now carry static translated accessible
+  names; the mobile header menu/search expose expanded state; settings,
+  notification and upload switches use `role="switch"` with `aria-checked` and
+  associated labels; W1-owned selects (including the added
+  UserManagement/TenantDetail/AtlasManager/CorrelativeAnalytics files),
+  upload/dropzones and filter/view/action controls are labelled, while
+  pre-existing Admin form controls outside the W1 set remain owned by
+  0026/0027; AI/patient-summary/analytics controls are named and view toggles
+  expose `aria-pressed`; the AI phone toolbar uses labelled mode tabs and a More
+  menu, keeps phone History + New Chat + More while desktop keeps a single
+  SessionList New Chat, and replaces the vertical session-history sliver with a
+  header history button and a keyboard-contained bottom sheet with focus
+  restoration; ExportImport uses library segmented tabs and a labelled
+  focus/drag dropzone with 12px helper copy; CatalogManagement labels its URL
+  and file inputs; AgentSettings labels its range/number controls and disables
+  Save when clean; ToolsConfig page titles are localized. The tools scope/IA
+  summary link (`UX-ADM-S-23`) and inherited-default indicator remain tracked
+  follow-ups (`UX-ADM-S-16` partial). New copy ships in all six locales and the
+  W1 contract suite (`frontend/src/tests/ux/a11y-contract.test.tsx`) covers axe
+  renders, negative fixtures, the raw-select inventory over the enumerated W1
+  files and regression assertions.
+
+- **Heading/landmark semantics, tabs/listbox, citation popover and focusable
+  scroll regions (0022 W2).** `PageHeader` now renders the route's sole
+  visually hidden `h1` (with `heading={false}` for pages that own their
+  heading); the Header visual title and Sidebar brand are demoted from `h1`;
+  `DoctorDetail`'s hero becomes `h2` and `AboutPage` delegates its single `h1`
+  to `AboutPanel`; `SetupLayout`'s right pane is a `<section>`; treatment,
+  event and notification pages normalize top-level `h2`/nested `h3` headings
+  (empty states no longer use stranded `h4`s). `UX-XC-11` DOM/heading structure
+  closes here; its visible phone title and compact focused-shell chrome remain
+  linked to 0023 W1 (`UX-XC-11` partial). Patient, examination, biomarker,
+  catalog-workspace, AI header and AI page areas use `tablist`/`tab`/`tabpanel`
+  semantics with roving tabindex and Arrow/Home/End keyboard navigation while
+  preserving routes, `?highlight=`, tab state and catalog `r`/Escape shortcuts;
+  `CatalogBrowser` list/card row bodies are real focusable buttons with sibling
+  badge/link controls and scoped container arrow/Escape handling (no nested
+  interactive controls). `CitationButton` is a real button with
+  `aria-haspopup="dialog"`/`expanded` and `controls` only while the dialog is
+  mounted; hover/focus previews without stealing focus or fetching data,
+  explicit click/Enter/Space fetches once and moves focus into the labelled
+  popover, Escape/outside click closes and restores focus (stale restore timers
+  cancelled on reopen/unmount), mouseleave keeps focus-contained popovers open,
+  and `DataMiniPage` headings are no longer invalid under the popover. Enumerated
+  scrollable tables/text regions across biomarkers, examinations, documents,
+  cost/seed/audit admin tabs, medication/allergy detail and catalog/AI previews
+  are keyboard-focusable named regions (library `ScrollRegion` where layout is
+  preserved, explicit `role=region`/`tabIndex=0`/static `aria-label` otherwise;
+  the OCR backdrop remains non-focusable). New `a11y.*` copy ships in all six
+  locales; the W2 semantics suite (`frontend/src/tests/ux/semantics.test.tsx`)
+  covers axe with `heading-order` enabled (including open-popover and mobile
+  preview scans), heading-outline and overflow-scanner presence/negative
+  fixtures, permission-mocked positive/negative admin component tests without
+  `HA_SYSTEM_*`, and tab/listbox keyboard/row-action regressions. No handler,
+  API/payload, scope or library-token changes.
+
+## [v0.18.2] - 2026-12-22
+
+### Changed
+
+- **Integration catalog service split into internal modules; no behavior
+  change.** The implementation behind
+  `backend/app/services/integration/catalog_service.py` moved into the sibling
+  `services/integration/catalog/` package (source/verification, guarded fetch,
+  refresh/import, revocations, consent, payload and locks) while
+  `catalog_service.py` stays the compatibility facade with the same public and
+  private names, error codes, audit payloads and serialization.
+- **Bridge route metadata is declarative and CGM error mapping is table-driven.**
+  The health-assistant bridge now defines its API routes as one frozen
+  descriptor table (`BRIDGE_ROUTES`) in the provider; dispatch rows, per-route
+  kill-switches, patient-read permissions, the `bridge_features` vocabulary
+  and `surface_flags` are derived from it with duplicate route/handler
+  validation, keeping the serialized `/status` and schema output unchanged.
+  The bridge CGM analytics route now maps `CGMQueryError` codes through one
+  shared lookup table with the same typed 400 codes and messages.
+- **Neutral biomarker report registry and parameterized report type generator.**
+  Biomarker `available_reports` now comes from a neutral declarative registry
+  under `backend/app/services/biomarkers/report_registry.py` (report id →
+  pure `(code, slug)` predicate, returned in declared order), so catalog
+  serializers no longer import the analytics domain; the CGM availability rule
+  moved there while `cgm_family.py` stays pure clinical policy. The web type
+  emitter is now the generic, zero-dependency
+  `frontend/scripts/generate-report-types.mjs` driven by an explicit report
+  target mapping (`cgm` → `frontend/src/generated/cgmAnalytics.ts`); `--check`
+  verifies every target and the script fails closed on missing components,
+  missing outputs or unsupported schema refs. Emitted types are unchanged.
+- **CI runs the integration conformance drift gate.** The backend test
+  workflow now executes `scripts/check_integration_conformance.py --check`
+  beside the integration catalog drift gate.
+- **Docs: removed internal planning markers from published documentation.**
+  Rewrote internal decision, ADR, and plan references in `docs/`,
+  `SECURITY.md`, and the bundled extension docs as plain descriptive prose;
+  no technical behaviour or links changed.
+
+### Security
+
+- **Documented `pip-audit` exception for Pillow CVE-2026-137940
+  (GHSA-rr9w-vmjp-9cg9).** Upstream published the advisory on 2026-12-22 with
+  no fixed release yet (13.0.0 is listed as `last_affected`). The flaw is an
+  `ImageMath` integer division/modulo overflow on crafted mode-I images; app
+  code does not call `ImageMath`. The audit exception is reviewed and dated,
+  and must be dropped once an upstream fix ships.
+- **Official integration credentials are bound to the bundled manifest.**
+  Sealing or rotating a credential slot for a bundled official T1 provider now
+  stamps the official catalog binding (`_catalog_binding = official-t1`, the
+  manifest digest and the secret-declaration digest) into the sealed payload;
+  reading or running the engine's credential gate fails closed with the typed
+  `auth`/`credential` error when an official slot is unstamped or carries stale
+  digests. A startup backfill (`integration.credential_binding_backfill`)
+  stamps current bindings onto pre-H2 unstamped readable slots idempotently
+  (revoked/unreadable slots are skipped), while baseline-reconciled pre-ledger
+  slots remain usable until their next rotation/reauthorization. OAuth
+  reauthorization uses a narrowly scoped decrypt path that still fails on
+  missing/revoked/unreadable slots and reseals with the current binding after
+  the token exchange; non-bundled/imported providers are unaffected.
+
+### Fixed
+
+- **My Account now renders the read-only profile identity envelope.** The
+  profile card shows Display name, Full name, Email and Timezone from
+  `GET /api/v1/me/profile` (with `Not set` for empty optional fields), uses the
+  display name as the heading so mobile no longer wraps the long email
+  mid-word, and localizes the labels in all six locales. A new Vitest +
+  jest-axe smoke test covers the fields, the envelope-failure fallback and
+  accessibility.
+- **Security page distinguishes session-list load failures from an empty
+  list.** When `GET /api/v1/me/sessions` fails, the active-sessions card now
+  shows an accessible generic alert (`role="alert"`) with a Retry button
+  instead of “No other active sessions.”; a failed reload keeps the existing
+  rows, disables “Sign out others” and still offers Retry. The error copy is
+  localized in all six locales and covered by regression tests.
+- **Unified consent carry-over semantics across official and imported lanes.**
+  One canonical effective-decision/carry-over helper in
+  `extension_consent_service` now backs the official catalog and imported
+  consent lanes: current explicit rows win, unchanged declared capabilities
+  inherit the most recent prior decision across the extension's content-version
+  history (the first explicit row — grant or denial — wins), removed-then-
+  re-added capabilities require fresh consent, and explicit denials are never
+  resurrected as grants. Carry-over persists only granted rows with the
+  existing `integration.consent_recorded` audit. Imported-lane history and all
+  consent-row reads/writes are additionally scoped by source and tenant so
+  another source or tenant sharing a manifest id cannot leak decisions.
+- **Runtime consent intersection for bundled official integrations.** The
+  current-digest consent gate now runs before every provider-executing surface:
+  sync, custom actions, notification actions, signed webhook/API-proxy routes,
+  approved proposal callbacks and chat tool exposure, plus the existing
+  create/update/OAuth/resume gates (config-flow updates also require a matching
+  provider domain). A missing capability refuses with the typed
+  `consent_required` outcome (audited PHI-free `integration.sync_consent_required`;
+  HTTP providers answer `409` with `reasonKey` and `missingCapabilities`), while
+  the unsigned minimal `GET /status` probe and disconnect/revoke cleanup stay
+  callable. Baseline-reconciled instances keep working for their unchanged
+  capabilities; a manifest that adds a capability requires fresh consent before
+  it is exercised. Every consent-required refusal (install/update, OAuth,
+  resume, runtime) shares the same typed response plus PHI-free
+  `integration.sync_consent_required` audit/log and rollback contract.
+- **Imported consent surfaces honor system-level sources and tenant ownership.**
+  Pending consents, deltas, carry-over and the consent API treat a source with
+  `tenant_id IS NULL` as shared catalog content visible to every tenant, while
+  `ExtensionConsent` rows remain strictly tenant/user-scoped so one tenant's
+  decisions never leak into another's delta or carry-over. Version-scoped
+  consent endpoints resolve versions through their owning `ExtensionSource` and
+  reject foreign-tenant source versions with a typed `404 not_found` before any
+  delta read or decision write.
+- **Hardened Withings measure unscaling and CGM analytics inputs.** Withings
+  measure groups now reject non-finite, non-integer or out-of-range decimal
+  exponents (and overflowing values) as bad measures instead of raising and
+  aborting the pull, while still emitting the rest of the group. CGM analytics
+  rejects readings above the plausible `2000 mg/dL` cap (for both `mg/dL` and
+  converted `mmol/L`), non-finite values and integers too large to coerce to
+  float so they are counted as `skippedReadings` instead of skewing metrics or
+  producing non-finite output/500s.
+- **CGM analytics bounds NULL-timestamp rows with an aggregate count.**
+  In-window glucose rows alone are fetched and capped by `CGM_MAX_READINGS`;
+  matching rows with `effective_datetime IS NULL` are counted by a separate
+  tenant/patient/source-scoped aggregate query, keeping `skippedReadings`
+  truthful without materializing unbounded rows.
+- **Config-flow updates now enforce catalog consent and provider match.**
+  Submitting a config-flow update (`integration_id` supplied) requires the
+  same official catalog consent as a create and refuses cross-provider
+  mutation with a `400` domain-mismatch error before encrypting or mutating
+  the instance. Target id/lookup/provider validation runs before the consent
+  check, and provider aliases compare canonically (`-`/`_`). Edit-modal
+  consent failures now route to the Permissions repair flow.
+- **Catalog install API test audits are scoped per test user/resource.** The
+  `_audits()` helper filters by the test's user/integration so repeated
+  full-suite runs on the same database no longer collide with stale audit rows.
+
+### Operational notes for deploy
+
+- **No new database migrations.** Standard backup-first upgrade applies.
+- **Runtime consent for official integrations.** Bundled official integrations now verify current-digest consent before sync, OAuth/config-flow/resume, custom/notification actions, webhooks, signed bridge API routes, proposal approvals and chat tool exposure. Existing instances keep their baseline grants for unchanged capabilities; if a bundled manifest adds a capability, re-grant it via Settings › Integrations before that capability runs (typed `409 consent_required` with `missingCapabilities`).
+- **Official credential binding backfill runs automatically at boot.** Readable pre-H2 credential slots without the catalog binding are restamped once; revoked/unreadable slots are skipped. Baseline-reconciled pre-ledger slots remain usable until their next rotation/reauthorization; OAuth reconnect works from a stale slot and rewrites the current binding.
+- **Hardened input handling:** Withings malformed measure exponents are skipped without aborting a pull; CGM analytics caps readings at `2000 mg/dL` and rejects non-finite/oversized integers as skipped readings; NULL-timestamp rows are aggregate-counted outside the window fetch.
+- **Internal layout changes only:** bridge route metadata/descriptor table, report registry/type generator, and the catalog-service module split preserve APIs, schemas, routes and serialization.
+
+## [v0.18.1] - 2026-12-21
+
+### Fixed
+
+- **Release packaging and generated-artifact drift gate.** Refreshed the stale
+  `scripts/generated.sha256` entry for `docs/user/operations.md` and added a
+  required CI step that verifies the manifest before a tag is cut. This patch
+  carries the full `v0.18.0` content below; `v0.18.0` was tagged but never
+  published because the release workflow failed its generated-artifact check.
+
+## [v0.18.0] - 2026-12-21
+
+### Changed
+
+- **Biomarker report tabs are server-driven and CGM response types are generated.**
+  The biomarker detail page now derives report tabs from the server's additive
+  `available_reports` field through a small typed web registry instead of a
+  hardcoded glucose predicate; unknown or hostile ids are ignored, a missing
+  field from older servers shows no report tab, and `/cgm` deep links fall back
+  to Trend when the report is unavailable. Web CGM response types are generated
+  from the canonical bridge schema (`frontend/scripts/generate-cgm-types.mjs`)
+  and checked for drift in the required backend CI job.
+- **Administration navigation split into Tenant Settings and System Settings.**
+  The main sidebar's oversized Administration group (which mixed system and
+  tenant settings with clinical pages) is replaced by two scope hubs with
+  persistent, sectioned SettingsShell navigation: **Tenant Settings**
+  (General / AI & Data / Content & Integrations, role- and permission-filtered
+  for ADMIN, MANAGER and SYSTEM_ADMIN) and **System Settings** (Instance /
+  Content / AI & Data / Integrations, SYSTEM_ADMIN only). Every admin page —
+  including tenants, users, access, seed sources, API clients, audit and the
+  legacy catalog import — now renders inside its scope shell instead of
+  dead-end admin dashboards with only a Back button. `/patients`, `/doctors`
+  and `/organizations` live in a new **Care Directory** group so Patient
+  Record stays scoped to the selected patient;
+  `/admin/audit` and `/admin/anatomy-atlas` redirect to
+  `/admin/tenant/audit` and `/admin/system/anatomy-atlas` preserving
+  query/hash. The focused chrome's history-ish **Back to app** button is
+  replaced by a compact **layer switcher** (App · My Settings · Tenant
+  Settings · System Settings, role-gated) that remembers the last route per
+  layer and switches deterministically between layers instead of relying on
+  the previous loaded page. Six-locale copy, nav/route contract tests, and
+  focused-chrome classification updated. Sidebar selection hierarchy polish:
+  an active leaf carries the single primary pill + accent bar while its
+  ancestor group stays a calm heading row instead of a second blue selected
+  item.
+- **Standalone gateway defaults to loopback and deploy requires external origin-closure evidence.** `scripts/install.sh` now defaults `HTTP_BIND` to `127.0.0.1`, always persists it in `.env`, warns on non-loopback binds, and publishes on all interfaces only through an explicit non-loopback bind (`--bind 0.0.0.0`, or an explicit persisted/environment value); `scripts/update.sh` backfills a missing loopback bind for older installs; `docker/docker-compose.standalone.yml` defaults `${HTTP_BIND:-127.0.0.1}`. The Gitea deploy workflow writes `HTTP_BIND=127.0.0.1`, pins the shell bind to loopback, verifies the rendered compose stays loopback, and its `deploy-config` gate fails closed unless the `ORIGIN_CLOSED_EVIDENCE` secret is a single-line `origin_closed=pass:<reference>` value. The gate validates presence/format only; the real outside-vantage probe, freshness and evidence review remain external and operator-owned — a local 4xx check is not accepted as evidence and this change does not create a probe credential.
+
+### Added
+
+- **Signed bridge CGM analytics route for mobile.** Added
+  `GET /analytics/cgm` on the health-assistant bridge API proxy, returning
+  the same `schemaVersion: 1` stored-glucose summary payload as the web
+  endpoint (window/source/thresholds, metrics including TIR, mean, GMI
+  estimate, CV/SD, burden episodes, 48-bin AGP, quality and disclaimer).
+  Accepts `days` (1–90, default 14), `start_date`/`end_date`, optional
+  `biomarker_code`, `timezone`, and threshold overrides; query validation and
+  typed 400 codes match the web endpoint (`cgm_invalid_window`,
+  `cgm_invalid_thresholds`, `cgm_invalid_timezone`,
+  `cgm_reading_limit_exceeded`). Behind `BRIDGE_CGM_ANALYTICS_ENABLED`
+  (default off → typed `404 feature_disabled`), advertised as
+  `surface_flags.cgm_analytics` and `bridge_features.cgm_analytics`, scoped
+  strictly to the bridge integration's tenant and bound patient (request
+  `patient_id` ignored) and requiring `clinical:read` plus live patient reach
+  (hidden 404 outside reach). Regenerated bridge schema/OpenAPI/fixtures,
+  route manifest, Python/TypeScript/Kotlin models and SDK clients, golden
+  fixture `integrations/health-assistant-bridge/conformance/fixtures/cgm-analytics.json`,
+  and updated bridge/API/mobile/SDK docs; old cores that omit the route/flag
+  are treated as analytics unavailable while clients keep the raw glucose
+  curve and ignore unknown fields.
+- **Web CGM analytics on glucose biomarkers.** Glucose-family biomarker pages
+  now include a CGM Analytics tab for stored glucose readings: a 7/14/30/90-day
+  period selector using the browser time zone, summary cards for time in range,
+  time below 54/70 and above 180/250 mg/dL (percent and minutes per day), mean
+  glucose, GMI estimate with reliability and not-a-lab-HbA1c note, CV/SD, data
+  quality (readings, skipped, days, coverage, first/last reading, window),
+  configurable thresholds, hypo/hyper burden with episode counts, and a 24-hour
+  Ambulatory Glucose Profile (p10–p90 outer band, p25–p75 inner band, median p50
+  line) with a 48-bin accessible data table. Includes loading skeleton,
+  empty/no-readings state, localized typed error messages with retry,
+  stale-response protection on patient switch, localized copy in all shipped
+  languages, keyboard/ARIA accessibility, and a visible informational
+  disclaimer. Not a diagnosis or treatment recommendation.
+- **CGM glucose summary analytics API.** Added `GET /api/v1/analytics/cgm`,
+  patient-access-checked and tenant/patient scoped over stored
+  `fhir_observations` glucose readings. Returns schema-versioned summary
+  metrics in canonical mg/dL (mmol/L converted via glucose molar mass; invalid,
+  non-positive, unconvertible or null-timestamp rows counted as skipped),
+  configurable consensus thresholds
+  (defaults 54/70/180/250 mg/dL, validated), sample SD, CV%, time in range,
+  time below/above range, hypo/hyper burden with contiguous-run episodes, a
+  GMI estimate with reliability flag, 48 × 30-minute AGP modal-day bins in the
+  requested IANA timezone with minimum-days/coverage gating, and a data-quality
+  block; empty windows return `200` with null metrics and a documented
+  informational disclaimer. Supports date/datetime or days windows (max 90
+  days), explicit LOINC code/slug selection with Blood Glucose `2339-0` default
+  and `glucose-fasting` `2345-7` fallback, and typed 400 errors for invalid
+  windows, timezones, thresholds and oversized result sets. Added route/authz
+  artifacts, API and integrations docs, capability proof and tests.
+- **Biomarker report availability and CGM storage guard.** Biomarker responses
+  now include an additive, server-computed `available_reports` list (`["cgm"]`
+  for CGM-family definitions by LOINC code `2339-0`/`2345-7` or normalized slug
+  `glucose`/`blood-glucose`/`glucose-fasting`/`continuous-glucose`, `[]`
+  otherwise; display names and aliases never match). Explicit CGM analytics
+  `biomarker_code` selectors outside that closed family — including unknown
+  codes/slugs and webhook glucose LOINC `15074-8` — are refused with typed
+  `400 cgm_biomarker_not_glucose` on the web and signed bridge routes; family
+  selectors with no data remain an empty `200` response. CGM-family biomarker
+  definitions can no longer enable `is_telemetry` (`400
+  cgm_telemetry_not_supported` on both catalog doors, proposal apply, and
+  catalog restore/import relabels; AI ontology auto-create skips the rejected
+  definition per item without aborting the batch), and the telemetry
+  migration worker refuses legacy CGM-family rows rather than converting and
+  deleting clinical observations. The canonical CGM store remains
+  `fhir_observations` with no SQL union; canonical fixture/schema conformance
+  tests were added and API, integration, architecture and bridge docs updated.
+- **Official integration install, consent, lifecycle and diagnostics APIs.**
+  Added `GET/POST /api/v1/integrations/{domain}/consent` deriving the
+  permission prompt from the bundled manifest matching the digest and
+  recording echo-verified digest-bound decisions into the shared
+  `catalog_entry_versions` + `extension_consents` ledger (audited
+  `integration.consent_recorded`; forged echo/undeclared capability typed
+  `invalid` with no writes; revoked/incompatible/digest-mismatch typed
+  refusals). Creating an instance through `POST /{domain}/config-flow` now
+  requires granted consent for every declared capability and audits
+  `integration.catalog_install`. Added `POST
+  /api/v1/integrations/instance/{id}/pause` and `/resume` (new persisted
+  `PAUSED` integration status; pause stops sync/machine routes and is audited
+  `integration.pause`, resume re-checks revocation/compatibility/consent with
+  unchanged-capability carry-over and is audited `integration.enable`),
+  `integration.uninstall` audit plus a truthful `dataRetention`
+  `{deleted, retained}` uninstall response, and
+  `GET /api/v1/integrations/instance/{id}/diagnostics` (last run, error class,
+  request count, backoff/next_retry_at, rate-limit and circuit-breaker state
+  from existing sync logs/state rows, caller-scoped, no secrets). Official
+  catalog entries now carry the T1 display-only `updateAvailable` /
+  `requiresCoreUpgrade` notice with `updateMode: "bundled-with-core"` (newer
+  advertised version for the same bundled manifest digest never changes
+  permissions/version/compat authority; digest mismatch contributes no claims)
+  and `catalogMismatch`. Added route-gate/authz artifacts, docs and tests.
+  Hardened in review: explicit newer denials are never resurrected by older
+  grants and partial consent POSTs persist unchanged carry-over; OAuth
+  start/callback enforce catalog/consent/domain and only flip PENDING→ACTIVE;
+  manual sync maps circuit skips to typed 429; pause is idempotent before
+  catalog checks and non-bundled pause/resume are consistent; custom/
+  notification actions require an ACTIVE instance; diagnostics pass through
+  the merged circuit snapshot (including `manual_probe_interval_seconds`) and
+  follow the latest run's error class; uninstall validates patient UUID and
+  reports revoked share links/deactivated push targets as retained; consent
+  upserts are conflict-safe under concurrent writes.
+- **Web Integrations catalog, install flow, device catalog and diagnostics.**
+  The Settings › Integrations page now consumes `GET /api/v1/integrations/catalog`
+  with loading/empty/error states and a typed `503 catalog_unavailable`
+  fallback to `/available` + `/active`. Official entries render all states
+  (available, installing, installed, paused, T1 update-available core-upgrade
+  notice with no in-place upgrade, incompatible, revoked with host-dictionary
+  `reasonKey` copy and generic English fallback, failed) and the four-step
+  Details → Permissions → Configure → Done flow: digest-bound consent GET/POST
+  with echo and carried-over grants, denied handling and 409
+  `consent_required` `missingCapabilities` routing back to Permissions;
+  one-switch pause/resume via `/pause` and `/resume`; uninstall confirmation
+  showing `dataRetention` deleted/retained lists; a grouped, searchable,
+  filterable device catalog with per-platform route setup steps, validated
+  companion-app/catalog links and cloud-route one-click connect; the
+  instance diagnostics panel with localized instance/run status labels and
+  truthful "not reported" optional blocks; PAUSED status in lists and instance
+  detail with resume; installed/paused/failed catalog entries route Manage to
+  the existing instance detail (pending/expired shown truthfully, never as
+  paused); stale patient-switch catalog responses are ignored and silent
+  refresh failures keep the loaded catalog; and full locale coverage with
+  keyboard/ARIA accessibility.
+- **Integration sync circuit breaker, scaffold/conformance tooling and
+  compatibility policy.** The existing backoff-as-data sync-state rows now
+  drive a closed/open/half-open circuit breaker: five consecutive failures
+  spend the error budget and floor `next_retry_at` at a 900 s cooldown, the
+  beat skips OPEN integrations with a typed `circuit_open` reason, the
+  cooldown end allows a half-open probe, success resets the streak on every
+  sync-state row (keyed cursor rows included; cursor values preserved), and
+  a manual Sync Now acts as an explicit probe throttled to one per 60 s per
+  instance (`circuit_probe_throttled`). Added
+  `scripts/scaffold_integration.py` (bundled T1 skeleton with manifest,
+  provider, config flow, docs tree, conformance test, curated entry and
+  placeholder asset) and `scripts/check_integration_conformance.py --check`
+  (registration contract, layout, vocabularies, docs tree, curated/catalog
+  digest binding, generator drift gate and structure probe), and documented
+  the N-1 minor compatibility policy, the integration decision rule, the
+  deferred `extension_records` home and the circuit-breaker states in
+  `docs/INTEGRATIONS_FRAMEWORK.md`.
+- **Signed bridge `GET /catalog` route for the mobile app.**
+  Added `_api_catalog` to the bridge route table (HMAC-authenticated through
+  the existing API proxy) behind the new `BRIDGE_CATALOG_ENABLED` kill-switch
+  (default off → typed `404 feature_disabled`; advertised as
+  `surface_flags.catalog` and `bridge_features.device_catalog`). Returns the
+  flattened verified official catalog + embedded device catalog + `{integrationId,
+  enabled, status}` installed overlay scoped strictly to the bridge
+  integration row's `(tenant_id, user_id, patient_id)`, requiring
+  `patient:read` and live patient reach (hidden 404 outside reach). Includes
+  T1 `updateAvailable`/`requiresCoreUpgrade` notice fields (consumed
+  defensively), `catalogDigest` matching the web catalog, `catalogEtag` as
+  the canonical response SHA-256, a ≤256 KiB response budget (`503
+  catalog_unavailable`), and no tenant config, credentials, other patients,
+  PHI or raw error detail. Registered `catalog`/`device_catalog` in the
+  bridge feature vocabulary, added a golden fixture at
+  `integrations/health-assistant-bridge/conformance/fixtures/catalog.json`,
+  regenerated the bridge schema/OpenAPI/fixtures, `route-methods.json`,
+  Python/Kotlin/TS model layers and SDK clients (including the pre-existing
+  unmapped summary/share-links route methods), and documented old-core
+  tolerance (missing route → bundled catalog fallback, unknown fields
+  ignored).
+- **Official signed integration catalog service, guarded refresh/import and
+  catalog API.** Added `services/integration/catalog_service.py` with effective
+  resolution (verified last-good cache → verified bundled catalog → typed
+  `catalog_unavailable`; bundled signature/baseline failure is CRITICAL but
+  leaves existing providers serving), `polite_http` guarded fetch with a
+  literal non-configurable `NetGuardConfig` (private/loopback/metadata blocked
+  even with `INTEGRATION_ALLOW_PRIVATE=true`, exact-host scope, pinning,
+  redirect revalidation, robots/rate limits, JSON-only, 512 KiB cap), ETag/
+  Last-Modified conditional GET (304 updates `lastCheckedAt` only), monotone
+  `(generatedAt, catalogVersion)` ordering (`catalog_stale`/`catalog_conflict`
+  / idempotent no-op, admin `force=true` import), monotone
+  `knownRevocations` high-water merge (≤2000, preserved by reset), state/
+  document caps (`catalog_state_oversize` audited, last-good untouched),
+  source update/reset/offline import, one-time-lock serialized writers with
+  required same-transaction audit rows, revocation disable of ACTIVE
+  instances (`integration.revoked_disable`) and install/enable refusal
+  (`integration_revoked`), plus startup verification and registry skip of
+  revoked providers. Added
+  `GET /api/v1/integrations/catalog` (session-gated verified catalog + device
+  catalog + caller/patient-scoped overlay like `/active`, `private, no-store`,
+  ETag 304, no secrets/other patient rows) and
+  `GET /api/v1/integrations/catalog/assets/{asset_id}` (manifest-id-only
+  bundled PNG/WebP), the SYSTEM_ADMIN catalog admin routes
+  `GET/POST /api/v1/admin/integrations/catalog/{source,refresh,import,reset}`,
+  the 6-hour Celery beat `refresh_integration_catalog` with Redis
+  `integration_catalog:refresh` single-flight lock (compare-and-delete own
+  token), boot/startup catalog verification, route-gate/authz/admin-surface
+  manifests, docs and tests. Offline import switches the source to `offline`
+  under the row lock so the imported catalog is effective immediately, remote
+  fetches run outside the `FOR UPDATE` lock and are re-evaluated against the
+  fresh source/state, a persistent per-host token bucket plus DB-backed admin
+  minimum interval throttle refreshes, the worker honours
+  `refreshIntervalMinutes`, and a cached post-load revocation guard blocks
+  revoked provider execution in every process. T1 newer-version notice fields
+  (`updateAvailable`/`requiresCoreUpgrade`) are deferred to W2. No frontend
+  UI, bridge route, Dexcom or Android changes yet.
+- **Signed official integration catalog artifact and verification layer.**
+  Added deterministic canonical JSON (`app/extensions/catalog/canonical.py`),
+  Ed25519 detached sign/verify and a fail-closed trust-anchor loader with key
+  status/validity/revocation rules and typed refusal codes
+  (`signing.py`), a typed verify-before-parse catalog parser
+  (`parse_catalog.py`), the curated metadata source (`curated.json`), bundled
+  placeholder icon assets, the provisional shipped trust anchor and signed
+  `catalog.json` (7 bundled integrations, 5 planned stubs, 32 devices,
+  revocations empty), a frozen pre-ledger baseline snapshot
+  (`baseline.snapshot.json`/`baseline.py`), and
+  `scripts/generate_integration_catalog.py --write/--check` with the CI drift
+  gate, and the concise key-rotation runbook
+  (`backend/app/extensions/catalog/KEY_ROTATION.md`). No DB, API, consent,
+  mobile or UI surfaces yet; production signing key provisioning (HITL-1)
+  remains required before release.
+- **Ranked device catalog content and validator.** Added the curated
+  `device_catalog` package (`backend/app/extensions/catalog/`) with
+  `devices.json` (32 model-level wearable and home-medical devices across six
+  categories, ranked with per-platform Health Connect, cloud, Gadgetbridge,
+  Apple Health export and HealthKit route statuses), a pure frozen
+  `parse_device_catalog` validator (schemaVersion 1, enum/URL/package-id/
+  icon/referential-integrity checks, caps of 200 devices and 8 routes per
+  device), the research note `RANKING.md` with public market-share sources and
+  user-facing uncertainty notes, and parser/coverage tests in
+  `backend/tests/test_device_catalog.py`. No UI, connector or catalog endpoint
+  changes yet.
+- **Withings 1.1.0 — sleep and activity series.** The bundled Withings
+  connector now also pulls daily activity summaries (steps, distance,
+  calories, total calories, heart-rate average) and sleep summaries
+  (duration, sleep heart and respiratory rate) plus sleep stage series
+  (categorical `sleep-stage` states) behind per-stream `integration_sync_state`
+  cursors with stable `external_id` replay dedup and typed error mapping. The
+  OAuth grant asks for `user.metrics` + `user.activity`; existing instances
+  authorized with only `user.metrics` keep their config and sealed credential
+  and keep pulling measures until re-authorized. Scope derivation treats the
+  server-returned/sealed-token scope as authoritative (no over-claim when the
+  token response omits it); negative activity values and implausible sleep
+  durations are rejected as bad fields; vendor API shape/unit assumptions are
+  documented as follow-up verification items. Connector docs, capabilities
+  proof and the Withings free-tier (~10 users) caveat updated.
+- **Official catalog persistence, unified digest-bound consent and one-time
+  baseline reconciliation.** Added the immutable `catalog_entry_versions`
+  sibling table and instance-scope `integration_catalog_state` singleton,
+  generalised `extension_consents` to bind to either imported versions or
+  official catalog versions (exactly-one-target CHECK, catalog unique
+  constraint), added `restamp_credential` and official `_catalog_*` credential
+  binding helpers, and wired the locked one-time boot reconciliation that
+  freezes the pre-ledger baseline versions, grants legacy T1 instances their
+  snapshot capabilities and restamps unstamped legacy credentials with
+  required same-transaction audits.
+- **AI settings task-scope UI.** Personal, tenant and system task pickers filter by the task registry's `scope_policy` (personal hides system-only and tenant-overridable tasks; tenant hides system-only tasks; system shows all assignable tasks including system-only and embeddings), provider setup and model management keep embeddings system-only (hidden binding, capability and catalog entries on user/tenant surfaces), inherited task assignments show their source scope, and stale disallowed writes surface the backend `422 task_scope_not_allowed` detail.
+- **Explicit Health AI task-scope policy and system-only embeddings.** Every task registry entry now declares `scope_policy` (`system_only` for `embed`, `suggest_category_icon`, `generate_category_icon`; `tenant_overridable` for `define_anatomy_graph`; `user_overridable` for the personal text/form/definition/chat/transcription/persona-localization/decision tasks). Resolution and capability-default fallback enforce the policy (`system_only` ignores tenant/user rows and fallbacks; `tenant_overridable` preserves tenant > system and ignores user; `user_overridable` keeps user > tenant > system), stray disallowed rows stay invisible, and the decision funnel uses the same gate. Admin/system persona localization resolves without a personal user override; background NLP callers without a user keep the tenant layer. Generated TypeScript/Python registry projections and `/ai-config/summary` tasks expose `scope_policy`; personal/tenant task listings omit disallowed rows and assignment writes reject them with `422 task_scope_not_allowed`, while system admins configure all tasks. Embeddings are system-only: user/tenant setup never binds `embed`, and user/tenant embed assignments/set-default are rejected (shared vector spaces unchanged). `/assist` validates dispatchable task types (`422 unsupported_task_type` for unknown/non-assistable ids) and runs system-only tasks with no account context.
+- **AI-assisted persona metadata localization.** Adds the
+  default-unassigned, PHI-class `persona_localize` task (generated task types
+  and settings labels in all six locales), the default-off
+  `ai.personas_localize_enabled` system setting, and stateless
+  `POST /api/v1/personas/localize` +
+  `POST /api/v1/admin/personas/localize` (and system admin equivalent) routes
+  for user and admin scopes. Requests accept only `source_locale`, `source`
+  (`name`/`description`/`language_notes`), 1–5 distinct target locales
+  (source excluded), optional `phi_attestation` and optional `persona_id`; the
+  response returns `source: "machine"` rows only and writes no persona/locale/
+  version state (gateway `ai_call_logs` + text-free `persona.localize` audit
+  only). A code-owned structured prompt treats source metadata as JSON data,
+  rejects extra/HTML/script/control output with one bounded repair retry, and
+  enforces max tokens/timeout, per-user rate limit, spend ceiling, in-flight
+  dedupe and typed error codes (`localize_disabled`, `localize_unassigned`,
+  `localize_rate_limited`, `localize_budget_exceeded`, `localize_in_progress`,
+  `localize_provider_error`, `localize_invalid_output`, plus health PHI
+  `phi_detected`/`phi_attestation_required`). Health runs the save-policy PHI
+  scan/attestation on source metadata before any provider call and scans output
+  before returning. Locale input accepts only `source: "machine"` (never
+  reviewed/hash fields); source-locale changes recompute stale `source_hash`
+  values and clear stale review; bootstrap exposes
+  `localize_available`/`localize_disabled_reason`. The editor adds the
+  target-language generate dialog (max 5, overwrite confirmation, provider
+  consent/PHI attestation, per-locale progress/errors/retry, localized disabled
+  reasons, draft-only machine rows marked AI-generated — review, no auto-save or
+  publish, source preserved on save), and publish requires explicit
+  acknowledgement of unreviewed machine locales. Six-locale copy, API/authz/
+  admin-surface/route-inventory docs, tests and admin routes updated; task
+  registry projections regenerated.
+- **Approved Neuronection brand kit rollout (matte 3D PNG renders).** Vendored
+  the approved health-assistant matte 3D PNG renders under tracked
+  `assets/brand/` (`icon-512.png`, `favicon.ico`, `apple-touch-icon.png`)
+  with deterministic LANCZOS derivatives (`icon-192.png`, `icon-32.png`,
+  `icon-16.png`) and no SVG logo/favicon files, and added
+  `scripts/sync-brand.sh` with `scripts/gen-brand-pwa.py` (Pillow) to derive
+  the raster `frontend/public/` copies (`icon.png`, `icon-16/32.png`,
+  `pwa-192.png`, `pwa-512.png`, opaque `#142e50` maskable icons). Removed the
+  flat SVG/light icon files; UI/login/sidebar/dashboard/notification
+  references use `/icon.png`; `index.html` links the PNG favicons
+  `/icon-32.png` and `/icon-16.png` plus `/favicon.ico` and
+  `/apple-touch-icon.png`; manifest theme color uses the approved dark ink;
+  README logo and ecosystem logo URLs use PNG at `?v=4`.
+- **Persona media upload UX and editor polish.** The
+  persona editor upgrades to `@neuronection/assistant-ui@^0.99.3`: the avatar and
+  tag-logo pickers upload through `POST /api/v1/personas/media?kind=avatar|tag`
+  with multipart progress, typed error handling, drag/drop, paste, square
+  crop/zoom and client data-URL fallback only for explicit endpoint-unavailable/
+  disabled/network cases (`404`/`405`/`501`, network failure, or `503` with
+  disabled/unavailable codes); validation, auth, rate-limit and other server
+  errors surface as typed messages instead of silently becoming data URLs.
+  Removing clears asset refs and contract `{asset_id, url}` avatar / tag
+  `asset_id`/`url` refs round-trip through create/update/draft/publish/
+  duplicate/restore/list and detail, while `data_url`/`image_url` remain
+  portable. The editor now has one focused identity block (avatar tile, large
+  name with `dir="auto"`, immutable key/ID subtitle, description counter and a
+  server-sourced Source/Custom/Reset-to-source indicator — hand-authored
+  personas show Custom (even for an empty description) without a reset action —
+  inline tag editor), a
+  read-only model/task-assignment context row with an AI settings link (personas
+  never choose a model), a prominent prompt with Unsaved changes state and
+  **View changes** diff against the current published version, compact
+  expandable summary rows with values/`+N` overflow, keyboard aria-expanded
+  controls and stable `#persona-section-*` deep-link hashes that scroll into
+  view (plus `#persona-section-history`), a collapsed contract-only Preview JSON
+  row with Show/Hide and Copy announcement whose fields, projected
+  `variables_schema` and canonical `content_hash`/create key follow the live
+  draft and match the backend algorithm (preview `variables_schema` is also
+  intersected with the health allowlist, omitting non-allowlisted tokens such
+  as `{{patient.name}}`), and a sticky Save & Create /
+  Save / Save changes / Publish footer with disabled explanations, reset
+  confirmation, Ctrl/Cmd+S, saved/error/retry/conflict feedback and intact
+  draft/version-history/locale/PHI semantics. Cards, picker rows and tag chips
+  render validated asset/thumb URLs lazily with deterministic icon/initial
+  fallback and reject remote URLs. Automated coverage is Vitest/backend
+  integration tests; no Playwright/visual capture scene is registered for the
+  persona editor yet. Six-locale copy, tests and docs updated.
+- **Persona media uploads and content-addressed storage.** Personas now accept
+  the contract `asset_id`/`url` reference form alongside portable `data_url`
+  values, and `POST /api/v1/personas/media` (multipart `file` + `kind=avatar|tag`,
+  5 MiB raw cap, `persona_write` rate limit) validates magic/MIME/dimensions/
+  pixels/animation, strips EXIF/GPS by re-encoding, bounds uploaded avatars to
+  512 px/96 KiB and tag logos to 128 px/32 KiB (aggregate 350 KiB), generates
+  thumbnails (avatar ≤128 px, tag ≤64 px), stores per-tenant content-addressed
+  blobs + thumbnails behind the configured object store and returns
+  `PersonaMediaAssetRead`. `GET /api/v1/personas/media/{asset_id}` and `/thumb`
+  require the session (cookie-first browser sessions included), authorize per
+  asset (uploader/creator or a persona visible to the caller: own private,
+  published tenant or admin draft, published global system persona or
+  system-admin draft) and serve immutable private cache headers, ETag and
+  nosniff; peer users cannot read another user's private persona media,
+  published system persona media resolves across tenants even when stored
+  under the uploading system admin's tenant, and unreferenced foreign assets
+  answer 404. List/bootstrap/admin-list return thumbnail references with no
+  base64 while detail/editor return full URLs. Asset references are validated
+  by tenant/kind (with existing system persona refs resolvable across tenants
+  for later system admins) and preserved across drafts, publish, duplicate
+  sharing, version snapshots and restore; duplicating a published system
+  persona into user/tenant scope re-homes its media rows/blobs into the
+  destination tenant (content-addressed dedupe) so copies stay tenant-isolated;
+  reference-aware reclaim removes unreferenced assets on replace/delete/archive/
+  draft-discard/restore/erasure while keeping shared refs, restore snapshots and
+  every system persona reference regardless of creating tenant, and
+  system-persona reclaim resolves candidates across owning tenants; partial
+  storage-write failures and failed/rolled-back duplicate re-homes clean up only
+  their newly-written objects (pre-existing deduped blobs are kept), and a daily
+  reference-aware + Celery-beat-wired sweep removes unsaved/failed uploads older
+  than 24 h (migration 0050 + RLS + lifecycle inventory).
+  `ai.personas_media_upload_enabled` disables new uploads (503
+  `media_upload_disabled`, existing refs readable and `data_url` writes
+  working); `ai.personas_media_enabled` disables persona media end-to-end
+  (hidden refs, disabled upload/GET, typed 422 writes); both are
+  `system_settings` DB keys managed by operators/system admins via DB
+  maintenance (not env vars or tiered `/settings/system` keys). `/personas/media`
+  and daemon/CLI route inventory/OpenAPI artifacts are updated.
+- **Persona cards, avatars/tags editor and localized-metadata UX.** The persona
+  list is now a responsive card grid with search, scope/status/tag filters and
+  paging; scope/ownership-aware actions (edit/view, duplicate through the
+  scoped endpoint, default/lock, publish, version history, archive/delete);
+  inherited default chain display; tag chips; and no horizontal scroll. The
+  editor adopts `@neuronection/assistant-ui@^0.99.2`: avatar and tag editors
+  (snake_case ↔ camelCase payload mapping), full contract icon/accent pickers,
+  the locale dropdown editor with add/remove and source-language
+  (`default_locale`) editing, reply-language combobox, locale review
+  controls, discard-draft, version history diff/restore (`TextDiffView`) and
+  the publish dialog with diff, required note, dirty guard and stale-hash
+  error. Saves sync draft and baseline from the server response, PATCH omits
+  `template_engine` (fixing the 422), and the inactive health-v1 skills editor
+  is hidden.
+- **Persona picker and focused settings navigation.** The chat switcher shows
+  avatars/tags/filters/search, wires the header **Manage personas** action, and
+  computes unavailable/tool-loss row state from bootstrap data; duplicate stays
+  on the persona cards/editor (library 0.99.1 removes the picker footer
+  "New persona" and per-row copy buttons). Pending identity is shown on the
+  trigger/picker row with a Pending badge (D1) and no redundant pending strip —
+  only actionable blocked/archived/error notices remain. Settings, profile and
+  admin settings routes now unmount the primary app sidebar/header nav and
+  render exactly one settings/admin navigation with a history-aware Back to
+  app; out-of-shell admin dashboards get one focused admin header with Back to
+  admin home. Persona surfaces use design tokens (no hard-coded
+  slate/blue/emerald/amber/red palette), library inputs/buttons/comboboxes with
+  focus-visible states, reduced-motion-safe skeletons, 44 px touch targets,
+  name bidi handling (`dir="auto"` editor inputs, `<bdi>` in library cards/
+  switcher/PendingStrip) and six-locale copy.
+
+### Fixed
+
+- **Implementation-evaluator follow-ups for seed sources and setup.**
+  The Add-source wizard resets registered state on Cancel and locks fields
+  after registration (no duplicate/wrong-source retry); `install-default`
+  previews no longer un-retire or enable a retired default source (only a
+  successful apply restores it, audited); a retired default exposes the
+  installable tile again while retired rows keep only History; pin failures
+  render inside the updates modal; priority adoption is committed before the
+  version flush; the default source enforces priority 0 and records coherence
+  errors; `retire_source` re-checks after lock/refresh; expanded localized
+  error coverage + local-fallback handling; zh-Hans now distinguishes
+  retired（已退役）from disabled（已停用）; migration `0054_seed_source_retired`
+  and API/service regression tests added. Six-locale copy, docs and changelog
+  updated.
+- **Guided setup after first-run admin creation, plus tenant catalog status.**
+  `/auth/setup` now continues to `/setup/wizard` so the new SYSTEM_ADMIN lands
+  on the catalog step instead of the dashboard; the user-menu entry is labelled
+  **Setup wizard** and stays reopenable at any time (the wizard is never
+  locked). Tenant ADMINs now get an optional read-only **Clinical catalog**
+  step (evaluated under system scope, linking to tenant seed sources) that
+  shows whether the shared system catalog is installed; installation remains
+  SYSTEM_ADMIN-only. Six-locale copy, docs and tests updated.
+- **Seed-source admin UX pass.** Snapshot-only default tiles show a
+  discovery-only note instead of an empty action cell; retired sources are
+  distinct from disabled ones (migration `0054_seed_source_retired`, guarded
+  against re-enable with `SOURCE_RETIRED`) and keep only History. Version/run
+  statuses and common typed errors are localized with actionable copy; a
+  successful import or pin opens the pending plan preview; the Add-source
+  wizard hides the priority field for remote sources (manifest priority wins),
+  adds plain-language kind/field/scope hints and a one-click **Use official
+  repository** prefill from the snapshot tile, and retries reuse the created
+  source. Six-locale copy, docs and tests updated.
+- **Seed-source retire/disable/enable no longer 500 after the update.** The
+  source view now refreshes an ORM-expired `updated_at` (server-side
+  `onupdate`) through the async session before `to_dict()` instead of
+  triggering a lazy load in sync code (`MissingGreenlet`).
+- **Seed-source priority follows the first pack, and imports sync
+  themselves.** The first pack registered for a `git`/`registry`/file source
+  now adopts its manifest priority onto the source row (later packs must
+  match, `PRIORITY_MISMATCH`); the Add-source wizard syncs a new `git`/
+  `registry` source immediately so its pinned ref lands as a pending version
+  without a manual "Check for updates" step.
+- **The health user-profile envelope maps the account timezone under the family contract.** `GET /api/v1/me/profile` returns the user's stored timezone only when it is `UTC` or a valid `Area/City` IANA zone; unset, blank, invalid and fixed-alias values (`GMT`, `EST`, `CET`) project as `null` instead of a schema-invalid value, while full name, email, avatar `null` and `details` (home tenant and role only) keep their existing read-only mapping.
+- **Task assignments refuse foreign or out-of-scope provider/model references.** Primary and fallback provider/model IDs are validated before persistence (existence, active rows, model-owned-by-provider relation and scope/tenant/user visibility) and resolution filters loaded pairs by the assignment's own scope/tenant/user as defense in depth. SYSTEM assignments require SYSTEM providers, TENANT assignments allow their tenant's provider or an inherited SYSTEM provider, USER assignments allow their own personal provider or an inherited SYSTEM provider; cross-tenant, cross-user, cross-scope, missing/inactive or mismatched references answer `422 assignment_reference_invalid` without key material, while setup/set-default and valid inherited assignments keep working.
+- **AI provider/model conflicts, embeddings assignment and error details.** Duplicate provider names (per scope) and duplicate model ids/labels return typed `409` conflicts; the embeddings slot requires `embeddings` (not `text`) and non-chat model kinds stay slot-exclusive; multimodal embeddings models can declare `text`/`vision` input modalities; the frontend renders well-defined API error details (string, 422 array or structured message) instead of axios's generic status message.
+- **Global unit creation is SYSTEM_ADMIN-only.** `POST /api/v1/biomarkers/units`
+  now returns 403 before doing any work for non-system callers instead of
+  reaching the global-unit insert and failing at RLS; SYSTEM_ADMIN callers keep
+  creating units with their `user_modified` provenance row. The
+  `seed_item_provenance` runtime-role RLS tests now also cover the
+  `app.system` branch for tenant-scoped and global catalog entities.
+- Hematology unit normalization no longer mislabels `/mL` counts by 1,000x:
+  `10^6/mL` (and `x10^6/mL`) now canonicalizes to `10^9/L`, `10^9/mL`
+  (and `x10^9/mL`) maps to `10^12/L`, and `10^3/mL` is no longer silently
+  scaled to `10^9/L`.
+- **Hand-made catalog items no longer fail with a 500 after saving.** Creating
+  a concept, medication, vaccine, allergy, event type, anatomy structure or
+  biomarker as a tenant user (web Catalogs page or the API) saved the item and
+  then answered 500: the `user_modified` provenance row for a hand-made item has
+  no source version, which the `seed_item_provenance` row-level security anchor
+  (0016) always rejected. Migration `0051_seed_provenance_user_rows` lets a
+  pack-less row follow its catalog item: visible where the item is visible,
+  writable only for the caller's tenant's items (or by the system actor), so a
+  tenant still can't freeze, alter or delete a shared system row.
+- Editing a user or admin persona no longer sends `template_engine` on PATCH
+  (previously every update returned 422), and the admin list duplicate button
+  calls the scoped duplicate endpoint instead of hand-building a create
+  payload that dropped avatar/tags/skills/locales.
+- Persona writes are hardened after independent review: admin skill-pack
+  validation is scoped to the destination persona, publish rejects stale draft
+  revisions after the draft is gone, locale review resets when reviewed content
+  changes, dedicated locale/tool/skill endpoints accept PHI attestation and
+  reject duplicate locale codes, request bodies have an aggregate 1 MiB cap
+  with write rate limiting on user and admin mutations, list/bootstrap media
+  is bounded with deterministic omission metadata, and duplicate names follow
+  the request language. Picking any persona recovers a blocked
+  pinned-unavailable state; admin creates/duplicates stage drafts correctly;
+  stale locked defaults release their lock; legacy history without persona
+  metadata is no longer misattributed; and `history=1` deep links focus the
+  version section. Discarding, restoring or archiving clears every unpublished staged
+  version, draft-less publish only targets the current pointer, source-
+  locale row edits sync the persona's top-level metadata, and user delete/default
+  routes share the persona write rate limit; duplicate locale validation returns
+  the typed `locale_duplicate` error on create and update too.
+
+### Operational notes for deploy
+
+- **Automatic additive migrations (0052–0054):** integration catalog ledger/state, `PAUSED` integration status and seed-source retirement flag. Take the standard pre-upgrade backup; no manual migration step is required.
+- **Official integration installs:** creating an instance via `POST /api/v1/integrations/{domain}/config-flow` now requires granted consent for every bundled-manifest capability (`409 consent_required` with `missingCapabilities`). Existing instances are reconciled once from the frozen baseline without re-prompting while capabilities are unchanged.
+- **Withings 1.1.0:** existing instances keep their config and sealed credentials; sleep/activity pulls require re-authorizing once for the `user.activity` scope.
+- **Mobile bridge surfaces default off:** `GET catalog` and `GET analytics/cgm` on the bridge are gated by `BRIDGE_CATALOG_ENABLED` / `BRIDGE_CGM_ANALYTICS_ENABLED`. Web catalog and CGM analytics work without flags.
+- **CGM data boundaries:** analytics read durable `fhir_observations` glucose readings (`2339-0`, `2345-7` or glucose-family slugs). CGM-family definitions cannot be switched to telemetry or migrated to it (`400 cgm_telemetry_not_supported`). Explicit non-glucose `biomarker_code` is refused (`400 cgm_biomarker_not_glucose`). Webhook glucose LOINC `15074-8` is not mapped by default unless its definition also carries a glucose-family slug.
+- **Planned integrations:** Dexcom API v3 and other vendor connectors remain planned catalog entries pending partner approval; no connector code or credentials ship for them.
+
+## [v0.17.1] - 2026-12-15
+
+### Changed
+
+- **The notification inbox and digest email follow the recipient's language.**
+  Server-composed notifications carry a structured descriptor in their payload
+  (key + params) beside the stored English text; the inbox (web and bridge) and
+  the digest email render it in the recipient's `localization.language`
+  (user → tenant → system → `en`). Covered kinds: medication reminder,
+  missed-dose escalation, weekly digest and access revoked, in all six shipped
+  locales. The push transport stays PHI-free and English-fallback, because the
+  phone renders push copy itself from the notification type. Old rows and
+  unknown keys keep their stored text.
+
+## [v0.17.0] - 2026-12-15
+
+### Added
+
+- **Persona draft staging, locale provenance and contract hardening.** Tenant/system
+  persona edits now stage identity, media, content and locales in a per-persona
+  draft (`ai_persona_drafts`, RLS + JSONB/lifecycle inventory, migration 0049)
+  instead of mutating published rows; admin detail/list read the draft, user
+  pickers/lists/bootstrap stay on published values, and publish is an atomic
+  compare-and-swap (`expected_hash`/`expected_revision`) that promotes identity,
+  media, content and locales together with a same-transaction audit row. Discard
+  clears the draft; restore appends a published version from the version's
+  identity/media snapshot. Locale responses expose server-controlled
+  `source`/`source_hash`/`reviewed_by`/`reviewed_at` with a step-up/audited
+  review endpoint; `default_locale` is accepted on create/update; names 40,
+  descriptions/locales 120/35, tags 8, generation caps, icon/accent enums,
+  skill-pack visibility and duplicate JSON keys are validated with typed 422s.
+  Media is decoded/re-encoded to strip EXIF/GPS and bounded for dimensions,
+  pixels, animation and output size; tag labels/icons are PHI-scanned and
+  media requires attestation. Duplicate is one transaction that copies skills,
+  locales, generation config, avatar/tags and generates a unique ≤40-char name.
+  Admin create/update/tool-policy/restore require the `persona_admin` step-up
+  and audit same-transaction; switched SYSTEM_ADMINs are read-only for tenant
+  persona writes (typed 403); archived/stale defaults are ignored; bootstrap
+  reports deleted/inaccessible pinned personas explicitly; `persona_name` is
+  persisted on saved turn metadata; general chat gets `DEFENSE_PREAMBLE` only
+  when personas are enabled.
+- **Persona avatars and tags.** Scoped personas now carry an optional custom avatar
+  image data URL (PNG/JPEG/WebP, decoded ≤ 96 KiB) and up to eight authored tags
+  (trimmed, case-insensitively unique labels of 1–32 chars, optional ≤ 16-char icon
+  or ≤ 32 KiB image data URL) through user, tenant and system create/update,
+  duplicate, list/detail and bootstrap responses. Data URLs are validated for MIME,
+  base64, decoded size and magic bytes with typed 422 errors; omitted fields leave
+  the stored value, `avatar: null` clears it and `tags` replaces the list. Seeded
+  builtin personas keep no avatar and `[]` tags.
+
+### Changed
+
+- **Visit summaries, PDFs and share pages follow the patient's language.**
+  Server-rendered visit summaries (HTML/PDF), frozen share snapshots and the
+  public share passcode/locked/gone pages now render in all six shipped locales
+  (`en`, `el`, `es`, `de`, `fr`, `zh-Hans`) from one backend catalog; unknown
+  tags clamp to `en`, `/summary` honours the signed body `locale` first, and
+  the PDF runtime image installs Noto CJK for Chinese glyphs.
+
+- **Notification inbox and digest email follow the recipient's language.**
+  Server-composed notifications (medication reminders, missed-dose escalation,
+  weekly digest and access-revoked notices) carry an `i18n` descriptor in their
+  payload beside the stored English text; the inbox (web and bridge), the weekly
+  digest notification and the digest email render in all six shipped locales
+  from the `localization.language` tiered setting (user → tenant → system →
+  `en`), while unknown keys and legacy rows keep the stored text. Push payloads
+  never include the descriptor or its parameters.
+
+## [v0.16.1] - 2026-12-14
+
+### Fixed
+
+- **Share links reach the share page on a real install.** nginx proxies
+  everything the backend does not own to the frontend SPA, and the SPA's router
+  has no `/share` path — it renders `NotFoundPage`. The page is served by the
+  backend (`app.api.public_share`), the only unauthenticated clinical surface, so
+  every share link a patient sent to a clinician opened a 404 unless `APP_URL`
+  pointed straight at the backend port, which no install does. `/share` is now
+  routed to the backend in both shipped nginx configs and in the dev proxy, and a
+  test pins the rule.
+- **A share link nobody could open is refused.** Links are minted against
+  `APP_URL`; its default is `http://localhost:8000`, so links pointed at a host
+  only the server resolves — and the recipient discovered it, not the operator.
+  Creating a link now fails with an explanation until `APP_URL` names an address
+  other devices can reach. LAN instances are unaffected: their links work for
+  anyone on that network.
+- **SQL echo is off in production even with `DEBUG=true`.** The echo prints bound
+  parameters, which include clinical payloads (a frozen summary, a lab value), so
+  a stray debug flag would have written PHI to stdout and to whatever ships the
+  logs.
+
+### Changed
+
+- The backend test suite pins a reachable `APP_URL` instead of inheriting the
+  checkout's `.env`, so a developer's loopback origin no longer changes
+  share-link behaviour between machines.
+
+### Changed
+
+- **Retired route aliases now record traffic for the 89-5 zero-traffic soak.** Every old-path request increments `ha_alias_route_hits_total{alias,canonical,method}` and emits one `alias_route_hit product=health alias=… canonical=… method=…` record. Labels use the fixed alias table only — never a raw id-bearing path, query, header or user id — so the compatibility aliases can be removed on evidence after the sunset.
+
+### Fixed
+
+- **Share links reach the share page on a real install.** nginx proxies
+  everything the backend does not own to the frontend SPA, and the SPA's router
+  has no `/share` path — it renders `NotFoundPage`. The page is served by the
+  backend (`app.api.public_share`), so every share link a patient sent to a
+  clinician opened a 404 unless `APP_URL` pointed straight at the backend port,
+  which no install does. `/share` is now routed to the backend in both shipped
+  nginx configs and in the dev proxy, and a test pins the rule so a future
+  "simplify nginx" change cannot re-break the only unauthenticated clinical
+  surface.
+- **A share link that nobody could open is refused.** Links are minted against
+  `APP_URL`, so a loopback origin (`the default`) produced links that only the
+  server itself could resolve — discovered by the recipient, not the operator.
+  Creating a link now fails with an explanation until `APP_URL` names an address
+  other devices can reach. LAN instances are unaffected: their links work for
+  anyone on that network, which is the point.
+- **SQL echo is off in production even with `DEBUG=true`.** The echo prints
+  bound parameters, which include clinical payloads (a frozen summary, a lab
+  value) — a stray debug flag would have written PHI to stdout and to whatever
+  ships the logs.
+
+## [v0.16.0] - 2026-12-14
+
+### Added
+
+- **Admin AI configuration requires a step-up challenge.** Changing the AI
+  provider or model configuration is now gated behind a fresh verification, so a
+  stolen session cannot redirect prompts (and the data in them) to another
+  provider. The web UI labels the challenge so it reads as a deliberate step.
+
+### Fixed
+
+- **An integration provisioned before a capability was declared now gains it.**
+  A principal's scopes were copied once, at provisioning, so an integration
+  created before `patient:grant` was declared could never use share links or the
+  grant ledger — and there is no UI to edit a principal's scopes. Provisioning
+  now converges the stored scopes on the declared capability ceiling intersected
+  with the owner's live role, audited once per real change. Explicitly minted
+  credentials keep the scopes chosen for them; a revoked principal is never
+  resurrected, and an owner who lost a permission does not regain it.
+- **An unowned patient record can be shared.** Share links required
+  `patient.user_id` to equal the integration's owner, but records created in the
+  web UI have no linked user — the normal self-hosted shape — so sharing was
+  impossible for every one of them. A record linked to a user is still shareable
+  only by that user; an unowned record may be shared by whoever already holds
+  ADMIN reach on it. `patient:grant` is still required and a read-only
+  connection is still refused.
+
+### Fixed
+
+- **Share links work for patients with no linked user.** On a self-hosted instance the admin creates patient records, so `Patient.user_id` is normally `NULL`; the bridge's share-link routes used to refuse every create/list/revoke for those records as "not the owner". The rule now keeps the ownership check for a patient linked to a user (a credential still cannot mint a PHI URL for someone else's record) and treats an unowned record as managed by the caller who already holds ADMIN reach, which is the gate directly above the check.
+
+- **Existing integration principals gain newly declared capabilities.** A provisioned principal now converges on the current manifest ceiling ∩ the owner's live role on each provisioning/resolve, so a connector installed before a capability was added (for example `patient:grant` on the records bridge) stops answering `403` on the affected routes. A real scope change writes one `integration_principal.scopes_converged` audit row; a revoked principal is never resurrected, a demoted owner never regains a permission, and an explicitly minted credential keeps the scopes chosen for it.
+
+### Changed
+
+- **AI configuration changes at the system and tenant layers now require step-up re-authentication.** Provider, model, task-assignment and settings mutations answer `403 step_up_required` until the admin re-authenticates for the new `ai_config` step-up action. Personal (USER-scope) configuration is unchanged and needs no proof. Authorization and hidden-404 checks still run first, so a non-admin sees the ordinary scope refusal rather than a step-up challenge.
+
+## [v0.15.0] - 2026-12-13
+
+First stable release of the 0.15 line. It collects everything the W1-W3 waves put
+into the server: Health Connect ingest with per-row identity, the dose ledger,
+medication escalation and the weekly digest, PHI-free push, one owner per
+notification channel, the records bridge (documents, examinations, search,
+timeline, grants), the deterministic visit summary with frozen share links, and
+the revocation chain that reaches a device.
+
+The release candidates that led here are kept below; this section is the summary,
+not a re-description. Notable operator-facing changes across the line:
+
+- **A real device can use the bridge.** The integration proxy budget is 300
+  requests a minute sustained with a 120-per-10-second burst (configurable), and
+  `GET /status` reports which optional surfaces are enabled, so a client stops
+  asking for features that are switched off.
+- **Revocation reaches the phone.** A deleted or disabled integration answers a
+  typed `integration_revoked`, the notice is delivered before the target is
+  retired, and a disabled domain stops serving.
+- **Shared summaries are frozen snapshots** rendered with the anchor and language
+  the patient previewed, behind a passcode that is stored only as a hash.
+- **Every new surface is behind a switch that defaults off**, and a missing
+  setting means off.
+
+### Changed
+
+- **AI configuration has canonical `/ai` paths.** Providers, models and task assignments are served at `/api/v1/ai/providers`, `/api/v1/ai/models` and `/api/v1/ai/tasks`; the frontend calls those paths. The old `/api/v1/ai-config/{providers,models,task-assignments}` routes stay mounted for one compatibility window and answer with `Deprecation: @1797033600` / `Sunset: Wed, 30 Jun 2027 00:00:00 GMT`, while product-specific `summary`, `settings`, `default-for-task`, `usage` and the public `provider-presets` surface remain under `/ai-config`. Authz, scope guards and cross-tenant/user denials are unchanged.
+
+- **Identity and user administration have canonical paths.** The current user is read at `GET /api/v1/me` (with the existing `DELETE /api/v1/me` self-erasure), while tenant user administration lives at `/api/v1/admin/users` and the system-wide surface at `/api/v1/admin/system/users` (SYSTEM_ADMIN only; an unscoped system admin sees every tenant and may narrow with `tenant_id`, a switched admin stays in its target tenant, and a foreign tenant is a hidden 404). The old `/api/v1/users/me` and mixed `/api/v1/users` collection/item/bulk paths stay mounted as deprecated duplicate routes for one compatibility window and answer with `Deprecation: @1797033600` / `Sunset: Wed, 30 Jun 2027 00:00:00 GMT`; the canonical paths carry neither. Both admin scopes share the same handler/dependency graph with the alias, keep the existing step-up and same-transaction audit, and the frontend now calls the canonical paths based on the current scope.
+
+## [v0.15.0-rc.12] - 2026-12-12
+
+### Added
+
+- **`GET /status` reports which bridge surfaces are enabled.** The app was learning the server's feature surface by failing — 88 x 404 on every cold start for the timeline, search, summary, share links and grants routes whose flags default off. The handshake now returns `surface_flags`: the enabled names, present (possibly empty) on current servers and absent on older ones, so a client can tell "off" from "this server does not say".
+
+### Added
+
+- **The bridge status handshake reports the runtime kill-switch surface.** Signed `GET /status` now carries `surface_flags`, the enabled names among `timeline`, `search`, `summary`, `share_links` and `grants`, so a paired client resolves every gated route in one request instead of discovering it through `404 feature_disabled` calls. The key is present on current servers (possibly empty) and absent on older ones, which keeps the per-route 404 fallback. The published schema, fixtures, OpenAPI document and the Kotlin/Python/TS SDK models are regenerated in the same change.
+
+- **Persona follow-ups for health.** The chat history now returns each turn's persona snapshot so mixed-persona conversations keep their attribution chips; a new chat can pin the selected persona in its very first `/stream` request (validated exactly like the switch endpoint, while an existing session still switches only through `POST /sessions/{id}/persona`); publish persists the editor's change note in the publish audit row; tenant and system admins get a scoped `duplicate` endpoint; the admin editor reads a specific draft version's locales; and `/personas/skills/catalog` lists only the visible, published skill-pack versions so the editor can pin one. Every new route is in the authz inventory with the correct permission/scope.
+
+### Changed
+
+- **The chat API has canonical common paths.** Chat lives at `/api/v1/chat/*` and the AI tool list at `/api/v1/tools/catalog`. The former `/ai-assistance/*` paths stay mounted as deprecated duplicate routes for one compatibility window and answer with `Deprecation: @1797033600` / `Sunset: Wed, 30 Jun 2027 00:00:00 GMT`; the canonical paths carry neither. Both prefixes inherit the same session/catalog guard and resolve to the same `ai:use @ grant` route policy, the frontend now calls the canonical paths, and the authz inventory, matrix/policy docs and API docs are regenerated.
+
+## [v0.15.0-rc.11] - 2026-12-12
+
+### Fixed
+
+- **A real device can use the bridge again.** With a phone connected, the app's own server refused it: the integration API proxy allowed 60 requests a minute per integration, while a cold start is a dozen reads, so every request came back 429 and the app never recovered (1,594 of them measured). The budget is now 300 a minute sustained with a 120-per-10-second burst, and 600 a minute per IP, all configurable. The ceilings still apply, no endpoint is exempt, and `Retry-After` is still returned - a leaked secret can now make five times the requests it could before, which is the price of letting a device work.
+
+### Added
+
+- **Persona schema, RLS and seeds.** Adds the tenant/user/system persona identity, immutable version/locale/tool-rule/skill-default chains, per-scope defaults, the health skill-pack store and the tenant/system tool-ceiling tables, plus nullable persona attribution on chat sessions/messages and AI call logs. Every new table is RLS-enabled with explicit policies: `scope='user'` rows are owner-only through the new `app.user_id` GUC (no SYSTEM_ADMIN support read), child writes repeat the parent's writable predicate, and tenant/system scopes stay separated. Migration `0042` is reversible; `0043` seeds the idempotent `General assistant`, `Clinical study assistant` and read-only `Ward handoff` system personas plus the system default. Lifecycle/JSONB inventories and the model⇄DB drift gate are updated.
+
+- **Persona service, composition and tool policy.** Adds the scoped resolver (`user → tenant → system → built-in`), immutable version/locale selection with same-persona last-good fallback, the frozen turn snapshot (clock, locale, display values, response language, tool policy, hashes) and the health-only variable allowlist (no `conversation.*`, `page.*`, `patient.*`, env or request values). The composer merges the code-owned base, persona overlay, optional response-language directive, the existing runtime context suffix and an authoritative tool-surface block; with no persona and the full tool set the prompt is byte-identical to today, and the `ai.personas_enabled` off path is unchanged. Tool policy uses the vendored resolver over the code-owned catalog: persona rules narrow the caller's tools, `ask_user` stays always on, integration tools are inherited when active, and both `build_chat_tools` and `tool_exec` enforce the bound set (a stale/resumed card naming a hidden tool gets a typed denial and a `persona.tool_denied` audit row). Health's deterministic local PHI/PII detector blocks system/tenant authored text (`phi_detected`) and requires per-request attestation for user text; it never uses an LLM/provider scan and never returns matched text. Persona selection/fallback/denial and every admin mutation write same-transaction audit rows with ids/reasons/hashes only, prompt fields join the audit redaction map, and account erasure keeps the FK cascade while anonymizing tenant/system author ids. HITL resume rehydrates the card's frozen snapshot and reuses its bound tool set.
+
+- **Persona API, authorization and switch.** The user `/personas` surface and the tenant/system `/admin/personas` surfaces land additively: bootstrap/list/create/get/patch/delete, duplicate, locales, tools, skills, preview, defaults and the visible tool catalog; admin CRUD plus publish/archive/versions/diff/restore/default/lock and the tool-ceiling editor. The closed permission catalog gains `persona:read`/`persona:write` (USER own, MANAGER/ADMIN tenant, SYSTEM_ADMIN system) with matching route floors, and the handler re-checks scope/ownership with no SYSTEM_ADMIN support read into a user's private prompt (foreign/private ids are hidden-404). Sensitive tenant/system mutations demand the new `persona_admin` step-up action. `POST /ai-assistance/sessions/{id}/persona` pins the conversation (404 foreign session; 409 `pending_hitl`/`persona_unavailable`/`persona_forbidden`), regenerate reuses the original turn's recorded snapshot, and every admin mutation/switch writes its typed audit row in the same transaction. The authz inventory, generated matrix/route-policy docs and `AI_SYSTEM.md` are updated.
+
+- **Persona settings and admin surfaces.** Settings → Personas (`/settings/personas`) and the tenant/system surfaces (`/admin/tenant/personas`, `/admin/system/personas`) ship as full-page list → editor flows. The list uses `SettingsPageHeader` + `AdminResourceTable` with search, scope/status filters, default/read-only/locked badges, duplicate/archive/delete and the admin tool-ceiling editor. The editor uses the library `TemplatePromptField`, `ToolAccessMatrix` and `AdminResourceEditor`: 1–40 unique names, localized metadata, `always|off` skill defaults, reply language + notes, a synthetic preview, a dirty guard with Ctrl/Cmd+S, publish diff/change note, and `persona_admin` step-up through the existing global prompt. Health rules are visible: tenant/system PHI text is a blocking field error, user text asks for attestation, tool rows are narrow-only with PHI badges and managed-by-org locks, and the preview never uses a patient value. `tools.personas` is now declared on both settings tabs and both admin routes are in the generated route manifest; the admin-surface adoption stays `pending` until the post-merge verify. Locales and docs are updated; the persona name/description remain data, never `t()`.
+
+- **Admin trust foundation.** Step-up now covers credential reset, force-logout, destructive delete, tenant switch, bulk update and audit export in the handlers (not just the UI); role/activation, reset and MFA changes keep their existing proof paths. User-administration mutations (create/update/reset, tenant role/active, MFA) and every `/ai-config/*` provider/model/task/default/settings mutation write a required audit row in the same transaction, so an injected audit failure rolls the change back. Health erasure writes a required pre-write row before its multi-commit walk. Last-admin demotion/deactivation is refused transactionally (`SELECT … FOR UPDATE`), self-role changes are blocked, and an unscoped SYSTEM_ADMIN can list users across tenants (tenant callers stay hidden-404 outside their tenant). A bounded `POST /users/bulk` enforces the 50-row cap, step-up and the no-erasure rule. The audit viewer writes one debounced `admin.audit_view` row per window, exports enforce step-up with the 10k cap and `X-Audit-Export-*` headers, and CSV cells are formula-neutralized. The redaction map gains credential keys and provider `api_base` rejects `user:pass@` userinfo and secret-bearing query parameters; provider list/detail/audit/export remain key-free.
+
+- **Admin trust foundation.** Step-up now covers credential reset, force-logout, destructive delete, tenant switch, bulk update and audit export in the handlers (not just the UI); role/activation, reset and MFA changes keep their existing proof paths. User-administration mutations (create/update/reset, tenant role/active, MFA) and every `/ai-config/*` provider/model/task/default/settings mutation write a required audit row in the same transaction, so an injected audit failure rolls the change back. Health erasure writes a required pre-write row before its multi-commit walk. Last-admin demotion/deactivation is refused transactionally (`SELECT … FOR UPDATE`), self-role changes are blocked, and an unscoped SYSTEM_ADMIN can list users across tenants (tenant callers stay hidden-404 outside their tenant). A bounded `POST /users/bulk` enforces the 50-row cap, step-up and the no-erasure rule. The audit viewer writes one debounced `admin.audit_view` row per window, exports enforce step-up with the 10k cap and `X-Audit-Export-*` headers, and CSV cells are formula-neutralized. The redaction map gains credential keys and provider `api_base` rejects `user:pass@` userinfo and secret-bearing query parameters; provider list/detail/audit/export remain key-free.- **Every health admin route is now declared and gated.** `contracts/admin-routes.source.json` extracts the real admin router and admin nav; `contracts/admin-routes.json` is generated from it. The manifest maps `app.users`, `ai.tasks`, `app.audit`, `app.storage`, `app.data`, `tools.agent` and `app.anatomy_atlas` routes and records the remaining tenant/seed/SSO/integration/AI-config debt as owned, expiring `manual_review` rows. `frontend/src/tests/adminSurface.test.ts` is the conformance wall (route ↔ resource, home coverage, no permission/scope downgrade, no source drift) with negative cases that prove it can fail. The vendored `contracts/admin-surface.json` now matches `dev` including the pending `tools.personas` declaration.
+
+## [v0.15.0-rc.10] - 2026-12-12
+
+### Fixed
+
+- **A shared link says exactly what the patient previewed.** Creating a link rendered the frozen snapshot with the server's own anchor and in English, while the app showed the patient their chosen period and language - so a doctor could receive a wider, foreign-language page the patient never reviewed. The create call now takes `since` (validated to the same 12-month window, same typed error) and `locale`, renders with them, and returns both so the app can show what was actually frozen.
+
+### Fixed
+
+- **A real device can use the bridge again.** The per-integration API-proxy budget was 60 requests/minute, so a phone cold start (about a dozen reads plus retries) was refused with 429 and never recovered. The proxy now has a sustained 300/min budget (5 req/s: ~20 cold-start reads plus normal sync/pagination), a 120-request burst over 10 s for the startup fan-out, and a 600/IP/min ceiling. Every path still counts — an `observations/latest` poll loop is throttled at the ceiling with `Retry-After` — and the budgets remain configurable through `HA_INTEGRATION_PROXY_RATE_LIMIT`, `_BURST` and `_IP`, which outrank `HA_RATELIMIT_DEFAULT` for this route.
+- **The share preview and the doctor's frozen summary now use the same anchor and language.** `POST /share-links` accepts `since` (the same 12-month window and typed `validation` refusal as `POST /summary`) and `locale` (or `Accept-Language`); the snapshot is rendered with exactly those values and the response returns the `since` and `locale` actually used, so the app can prove its preview matches what the doctor receives.
+
+## [v0.15.0-rc.9] - 2026-12-12
+
+### Added
+
+- **A visit summary, assembled deterministically.** Changes since the last visit, active conditions, current medications with dose, allergies, vaccines, the latest out-of-range result per marker with the range that flagged it, and recent visits - every item carrying the id of the record it came from. No model call anywhere on the path. Rendered to HTML and PDF from one payload (PDF needs Pango/Cairo, now in the image with a build-time render assertion and an air-gapped smoke), cached for 24 hours behind a per-patient watermark that nine source tables (plus reference ranges and doctors) bump in their own write transaction.
+- **Share links for that summary.** A link is a **frozen snapshot**: rendered once, stored, served without re-reading the record. The token is 32 random bytes kept only as a hash and delivered in the URL fragment, exchanged for a 30-minute cookie; the 6/8-digit passcode is generated server-side, stored as bcrypt, and shown exactly once. Lockout fails closed on a Postgres counter (5/hour, 20 lifetime, 15 minutes) and notifies the owner, because the per-IP limiter degrades open. Expired, revoked, unknown and wrong-token pages are byte-identical.
+- **A link dies with the credential that minted it.** Disabling or deleting an integration revokes its links in the same transaction, so a copied secret cannot mint access that outlives revocation. Creating a link requires the grant-management permission plus ADMIN reach and an owner check - a credential that can read the record cannot hand it to someone else.
+
+### Security
+
+- The public share route ignores session cookies, serves only the stored snapshot, carries `no-store`/`noindex`/`no-referrer` and a CSP with no scripts, caps the request body while **streaming** it (a chunked body cannot be buffered whole), throttles per IP and per attempted token before any database session opens, and runs passcode verification off the event loop with concurrency bounded well below the pool.
+- A link's snapshot is erased on revoke and by an hourly sweep; metadata rows stay for the owner's list. A deactivated tenant, a deleted owner or a removed connector closes the link.
+
+### Added
+
+- **Share a visit summary as a frozen, revocable link.** `POST /share-links` (bridge, behind `BRIDGE_SHARE_ENABLED`) freezes the deterministic summary at creation and returns the URL with a 32-byte token in the fragment plus a one-time 6/8-digit passcode; only the SHA-256 token hash and a bcrypt passcode hash are stored (migration `0044`, reversible). Listing is dates/status only; revoke is immediate. A link dies with the integration that minted it — delete, provider disable and a terminal auth failure revoke it in the same transaction. The public `/share` page ignores session cookies, serves the stored snapshot, carries `no-store`/`noindex`/`no-referrer` and a no-external-asset CSP, and locks globally per link after 5 wrong codes in an hour or 20 lifetime (owner notified). Shipped behind `BRIDGE_SUMMARY_ENABLED` / `BRIDGE_SHARE_ENABLED`, both off by default.
+- **The app can fetch the visit summary projection.** `POST /summary` returns the deterministic sections, items with `source.id`, counts, `generated_at` and locale; `since` and `format` travel in the body and the route re-checks `CLINICAL_READ` + patient reach before touching the authorization-blind cache. No narrative and no model call.
+
+### Fixed
+
+- **The public share page can no longer be used as a bcrypt denial-of-service.** `POST /share` caps the body at 4 KiB, enforces per-IP and per-attempted-token budgets before any hashing, and runs bcrypt in the AnyIO worker thread, so 200 random-token probes leave the event loop free for authenticated reads. Unknown tokens are charged the same 5/hour and 20/day budget as a wrong passcode.
+- **Share links stop leaking and outliving their data.** The `GET /share/{token}` route and pathname fallback are gone (token only in the fragment/POST body); the page refuses a deactivated tenant, deleted/deactivated owner or deleted connector; a revoked or expired link's `snapshot_html` is erased (migration `0045`, nullable) while the metadata row remains; and the CSP is `script-src 'none'` for stored snapshots plus a per-response nonce for the prompt. The share cookie is a dedicated HKDF-style derived key, 10-minute bearer, not the session key.
+
+## [v0.15.0-rc.8] - 2026-12-12
+
+### Fixed
+
+- **A revoked device stops receiving.** Deleting an integration left its push target alive, and delivery resolves targets by user - so a lost phone kept receiving for the full retention window. The delete now delivers the revocation notice to that integration's confirmed targets and then retires them; a target re-bound to a live integration is untouched.
+- **An integration that breaks says so.** A transition to a terminal error state emits the same typed intent once, after the commit, instead of leaving the device to find out by failing to sync.
+### Added
+
+- **Deterministic visit-summary assembly and cache.** A patient + `since` projection reads changes (8 max), active conditions, current medications, allergies, vaccines (5), latest out-of-range results (10) and recent visits (5) in a fixed order. Source ids stay in the payload; the artifact shows date + origin in words and a document type, never ids or filenames. The anchor is bounded to 12 months, and HTML/PDF size plus render time are capped. A tenant-RLS 24 h cache regenerates whenever the patient's `summary_dirty_at` watermark moves — including biomarker-range and doctor edits — or a grant changes (migration `0043`, reversible). PDF rendering uses WeasyPrint (BSD-3-Clause); the backend image explicitly installs the Pango/Cairo/DejaVu runtime set (measured: no new packages on the current trixie base, which the OCR/PDF tooling already populates; worst case ~10–15 MB) and fails the build unless a trivial Greek PDF renders.
+
+### Fixed
+
+- **A deleted connection's device is retired, not left live for a year.** The revoked connection's mobile push target is deactivated with the delete, but its id still rides the `access_revoked` notice so the one purge reaches the phone; a target that has meanwhile re-bound to a live integration is untouched. An integration that flips to a terminal `ERROR` state now also emits the same typed `integration_revoked` intent, once per transition.
+- **Docs: a plain `401` never wipes a connection.** `NOTIFICATION_SYSTEM.md` now names the typed `integration_revoked` answer (404 deleted / 403 disabled) as the wipe trigger, treats `401` as a visible reconnect, and records that `registry.unload` is per-process (a second uvicorn replica keeps serving until it reloads).
+
+## [v0.15.0-rc.7] - 2026-12-11
+
+### Fixed
+
+- **A revoked device is actually told.** Deleting an integration bound the push target to it, cascaded on delete, and emitted the revocation notice afterwards - so the target was gone and nothing was delivered, leaving a lost phone with its cached record. The notice is now emitted before the delete, and the target survives it (migration `0042`, `SET NULL`, reversible) so delivery can happen; unbound targets age out under the existing retention.
+- **A disabled domain stops serving.** The registry kept a domain's provider loaded after an administrator disabled it, and the disabled guard only ran when no provider was found, so the domain answered normally and a revocation probe saw success. The provider is evicted before the reload, so a signed route and `GET /status` both answer `403 integration_revoked`.
+
+## [v0.15.0-rc.6] - 2026-12-11
+
+### Fixed
+
+- **A revocation can no longer be confused with a bad signature.** The app purged a connection on a plain 401, but the server's 401s are HMAC, timestamp and replay failures - a rotated secret or a drifting clock deleted unsent writes and staged uploads. A request against an integration that is gone now answers `404` with the code `integration_revoked`; a disabled or administrator-disabled integration answers `403` with the same code; and `GET /status` returns the same envelope so a cheap probe is unambiguous. A bad or stale HMAC stays a plain `401` (a replay keeps `replay`), and a kill-switched route stays `feature_disabled`.
+
+### Added
+
+- **A revoked connection now says so.** A bridge request against a deleted integration answers `404` and a disabled (non-`ACTIVE`) one `403`, both with the stable typed code `integration_revoked` - including the unsigned `GET /status` probe. The app can finally tell a genuine revocation apart from the generic `401` (HMAC/timestamp/replay) it must not purge on. The code is in the published schema's error vocabulary, so the generated Python/TS/Kotlin model layers and `BridgeException.code` surface it.
+
+### Fixed
+
+- **A disabled domain stops serving.** A SYSTEM_ADMIN disabling a whole integration domain now evicts its provider before the registry reload. The reload only loads enabled domains and never cleared the provider registered at startup, so a disabled domain kept answering - and the app's probe still got a `2xx` instead of the typed `403 integration_revoked`.
+- **A deleted connection can still reach its device.** Deleting an integration now emits the `access_revoked` notice before the row is removed, and a device's push target outlives the integration (`ON DELETE SET NULL`, migration `0042`, reversible) instead of being cascaded away. A lost phone receives the `purge: true` notice with the connection id and can wipe its cached record; previously the target was gone before delivery, so it kept cached PHI until the app was opened by hand.
+
+## [v0.15.0-rc.5] - 2026-12-11
+
+### Added
+
+- **A revocation is announced.** Nothing told a device that access had changed, so a removed caregiver's app kept working from its cache. A security notification with the fixed body "Access to your record changed" is now emitted when an integration is deleted or disabled, when a grant is revoked, and when the expiry sweep revokes one. The payload carries only a code and an id, and states its intent explicitly: an integration-level revocation asks the device to re-check and purge, while a grant notice does **not** - an expiring grant must never make the owner's own device wipe itself.
+- **The timeline carries the whole record.** Vaccines, medication start and stop, and clinical-event occurrences join the merged feed, with the same tenant and patient scoping and a stable tie-break across a page boundary.
+
+### Fixed
+
+- The revocation signal resolves its recipient through the tenant (a cross-tenant owner id yields no recipient), skips integrations that are already inactive, and refuses to emit without a connection or grant id rather than collapsing to a patient-wide dedupe key.
+
+### Added
+
+- **A revocation now reaches the app.** Disabling/deleting an integration, revoking a share grant, or a grant reaching its expiry emits one `SECURITY_EVENT` (`code: access_revoked`) to the affected patient's owner with the fixed, PHI-free body "Access to your record changed" and the id the companion uses to purge local state. Emissions are deduped per revoked subject.
+
+### Fixed
+
+- **The timeline is the whole record.** `POST /timeline` now merges vaccines, medication start/stop entries and clinical-event occurrences alongside observations, examinations, documents, clinical events and doses, with the same tenant/patient scoping and stable cursor tie-break.
+
+## [v0.15.0-rc.4] - 2026-12-11
+
+### Added
+
+- **The bridge speaks records.** Standalone document upload (`POST /documents`) with the same 25 MiB ceiling and type allowlist as the examination path; examination edits (`PUT /examinations/{id}`); document metadata linking (`PATCH /documents/{id}`, limited to examination linking and extraction inclusion); and one global `POST /search` over instances, patient-scoped, soft-deleted excluded, with the query in the signed body rather than a URL the access log records. Filename/date/type correction (W3.0.15) is descoped to a follow-up and is **not** in this release.
+- **Document text is searchable.** Document search matched the filename only; it now matches `extracted_text` too, with concurrent GIN `pg_trgm` indexes (migration `0041`, reversible).
+- **One timeline, one feed.** `POST /timeline` merges observations, examinations, documents, clinical events and their occurrences, medication start/stop, vaccines and dose events, cursor-paginated with a stable tie-break. It requires `clinical:read`, and document items additionally require `document:read` - when the credential lacks it the feed is returned **without** the documents rather than failing.
+- **The owner can see and revoke shares.** `GET /grants` and `DELETE /grants/{id}` are patient-scoped and gated on the grant-management permission plus ADMIN reach, so a read-only or write-only credential can neither list nor revoke another principal's access; revoke goes through the existing grant service so the grantor rules apply.
+
+### Fixed
+
+- **A typed 404 keeps its code in the Kotlin SDK.** `NotFoundException` hardcoded `not_found`, so a disabled route (`feature_disabled`) decoded as a bare 404 and callers could not tell "off" from "missing".
+
+### Security
+
+- **New surfaces cannot silently go live.** Every route added here is behind a named switch that defaults **off**, and a missing setting means off.
+- **No PHI in URLs or logs.** Search queries, timeline filters and cursors travel in signed bodies; search terms, filenames and extracted snippets are asserted absent from logs and error envelopes.
+
+### Added
+
+- **Bridge write and search surfaces (W3.0).** `POST /documents` adds a patient-pinned standalone upload (25 MiB cap → 413), `PUT /examinations/{id}` edits notes/date, `PATCH /documents/{id}` corrects metadata, and `POST /search` takes the signed body `{q, types, limit}` (the query never travels in a URL the access log records) and searches the bound patient's records with a 3-character minimum. Document search now matches `extracted_text` as well as `filename`, backed by a `pg_trgm` GIN index (migration `0041`). New kill-switches: `BRIDGE_EXAM_UPDATE_ENABLED`, `BRIDGE_DOCUMENT_WRITES_ENABLED`, `BRIDGE_SEARCH_ENABLED` (off → 404 `feature_disabled`); existing document/exam reads stay live.
+- **Bridge timeline and outbound grants (W3.0.6/W3.0.7).** `POST /timeline` takes the signed body `{cursor, type, from, to, limit}` (care dates and the cursor never travel in a URL the access log records) and returns a merged, cursor-paginated feed of observations, examinations, documents, clinical events and medication doses, newest first with a stable tie-break; it requires `clinical:read` and omits document rows without `document:read`. `GET /grants` and `DELETE /grants/{id}` list and revoke the bound patient's outbound access grants. Grant management requires `patient:grant` plus ADMIN-level reach on the patient, and revoke goes through the web grantor state machine (patient-scoped; idempotent and audited). New kill-switches `BRIDGE_TIMELINE_ENABLED` and `BRIDGE_GRANTS_ENABLED` default off (off → 404 `feature_disabled`).
+
+## [v0.15.0-rc.3] - 2026-12-11
+
+### Fixed
+
+- **A finished prescription stops escalating.** Trigger sync stored no end date and status or end-date edits never resynced, so a completed course kept escalating every day. Escalation and trigger creation now honour the prescription window, and editing the status or end date removes or re-arms the trigger immediately.
+- **The server resolves the patient's real zone.** The app derives reminders in the device zone while the server resolved user, then tenant, then UTC, so a non-UTC patient's taken dose did not answer its occurrence and the 60-minute grace was measured in the wrong zone. `register-device` now accepts an IANA `timezone` (validated; unknown is a 400) and the resolution order becomes trigger zone, the patient's confirmed device, user, tenant, UTC.
+- **Every bridge read is scoped to the credential's principal.** Only `/doses` enforced the narrowed principal; medications, allergies, observations and documents still used the plain bound-patient lookup, so a credential narrowed to one patient or one permission could read more. Reads now require their route permission (`clinical:read`, `document:read`, `patient:read`) and patient reach: a missing scope is a 403, an out-of-reach patient a 404 with no existence leak.
+- **The notification log no longer carries PHI.** The no-recipient and exception paths logged the notification title, and a medication reminder title is the medication name; only the type, id and recipient count are logged now.
+- **Re-registering a confirmed device no longer forces a new handshake.** A capability heartbeat would have left the endpoint permanently pending; the same device id and endpoint now refresh in place, while a changed endpoint still requires the challenge.
+- **Every out-of-range result alerts the owner out of the box, once.** A default out-of-normal-range rule is created idempotently on first observation ingest (migration `0039`), so an alert no longer depends on someone creating a rule first.
+
+### Changed
+
+- **The weekly digest is its own kind and opt-in.** It was sent as a generic custom notification, which the app maps to the security channel, and shared the scheduled source with medication reminders, so muting one muted the other. It now has a dedicated type and kind (`digest:weekly`), its own preference defaulting to off, and no shared mute state.
+
+### Fixed
+
+- **Finished prescriptions no longer escalate forever, and the server resolves the same timezone as the app.** Trigger sync and the missed-dose escalation pass honour the prescription window: a non-ACTIVE medication or one whose `end_date` is past creates no trigger, an occurrence outside `[start_date, end_date]` never fires or escalates, and editing a medication's status or dates resyncs its triggers immediately. `POST /notifications/register-device` now accepts an optional IANA `timezone` (validated; unknown → `400 validation`), stored on the device target and used first when resolving that patient's reminder/escalation occurrences (falling back to user → tenant → UTC), so a local 09:00 dose answers the 09:00 occurrence and the 60-minute grace is measured from it.
+- **A device heartbeat no longer un-confirms the app.** Re-registering an already-confirmed device with the same device id and endpoint URL refreshes `last_seen_at`, `reminders_enabled` and `timezone` and answers `200 {confirmed: true}` without a challenge; a changed endpoint URL or a pending target still requires the handshake, so a new endpoint is never trusted without proof.
+- **The weekly digest is truly opt-in and no longer overloads `CUSTOM`.** A dedicated `DIGEST` notification type (with a PHI-free push template) and a dedicated `digest:weekly` kind stored as `notifications.kinds.DIGEST` (default off) replace the `CUSTOM` type under `source:SCHEDULED`; muting the digest no longer mutes medication reminders. Notification emission logs now carry the type, id and recipient count only — never the title/body/payload, so a medication name can no longer reach the server log.
+
+## [v0.15.0-rc.2] - 2026-12-11
+
+### Added
+
+- **Missed doses escalate once, and the weekly digest is opt-in.** A scheduled dose with no recorded event after a 60-minute grace emits one escalation to the patient's own account; the escalation is keyed from the **scheduled occurrence** `medication:<id>:<scheduled_at>` and recorded in a durable claim row, so a second or concurrent scheduler pass can never duplicate it. A synced `snoozed_until` restarts the grace window, a taken/skipped row (even one recorded late) answers it, and an as-needed (PRN) medication never escalates — the `as_needed` flag now survives the web write path and creates no reminder trigger at all. **Reminders follow the prescription's cadence**: `1 per N days` and `1 per week` fire at that interval (never daily), an explicit day-of-week list is the schedule, and a cadence the scheduler cannot express (`2 per week` without days, hourly or monthly periods) creates no reminder rather than a wrong one. A new Sunday beat entry builds a weekly digest — new results, out-of-range items, upcoming doses/appointments, expiring grants — as an in-app record with counts only (no PHI in the push-visible title/body/payload) plus an opt-in, sign-in-only email notice. Per-user quiet hours (off by default, `notifications.quiet_hours` in user settings) suppress push and email inside the window while the in-app record always exists; security/system alerts are never quieted, a per-kind `allow` list exempts specific kinds, and every suppression is audited with the notification kind. `NOTIFICATION_ESCALATION_ENABLED` / `NOTIFICATION_DIGEST_ENABLED` are server kill-switches: off sends nothing.
+- **Medication dose events land exactly once.** The bridge gains `GET /doses` and `POST /dose-events` for the app's taken/skipped/snoozed ledger. A dose row carries `scheduled_at`, `status`, `taken_at`/`skipped_at`, the synced `snoozed_until` grace window, actor/source provenance and the outbox `client_uuid`; the id is unique per tenant, so a retry returns the existing row (200), never a conflict, and a patient outside the caller's reach answers 404 rather than leaking existence. Each dose read and write is audited with ids/status only, and a failed write audit refuses the dose. Escalation logic is deliberately not part of this change.
+- **Bridge `/sync` debug and error sinks no longer copy patient data.** Debug captures carry counts and record-type codes only; the failure path stores the exception class plus the stable typed code in the server log, the debug sink and `integration_sync_logs.error_message`, never the SQL statement or its bound values/notes.
+- **The bridge contract is machine-reachable and fully typed.** `GET /api/v1/integrations/{domain}/api/{integration_id}/schema` serves the committed bridge schema on the signed HMAC base path (no user session), with `ETag: "sha256:<hex>"`, `X-Schema-Checksum` over the exact bytes served, `Cache-Control: private, max-age=0, must-revalidate`, and `304` on a matching `If-None-Match`. Every schema component is generated into the Python/TypeScript model layers (124 models; `StreamFrame` is explicitly opaque), `ReadEnvelope<T>` is a real generic envelope for the 15 list routes, and `schema/openapi.json` is an OpenAPI 3.1 projection of the same dict. `bridge.versions` (`bridge`, `schema`, `schemaRevision`, `sdk`) and `deprecations[]` ship in the schema; `schemaVersion` is derived from `schemaRevision`. The cross-SDK `fixtures.json` gains a `conformance` block and `schema/conformance-matrix.json` records component × SDK coverage.
+- **Push notifications are PHI-free on the lock screen.** The push title/body now come from a fixed, non-identifying template per notification kind ("Time for a scheduled dose", "New results are available"), and the payload keeps only navigation ids/links — never a medication name, patient name or clinical value. The in-app inbox keeps its full wording.
+- **Chat and extraction require a PHI-approved provider.** `get_llm` now applies the `phi_allowed` opt-in to every PHI-class task (chat, OCR, form fill, extraction), not only decision slots. A non-approved assignment — or the environment fallback — is refused with the typed `phi-excluded` error; the task-assignment API accepts the opt-in on PHI-class tasks and still rejects it on non-PHI tasks.
+
+### Fixed
+
+- **The bridge HITL write guard now denies by default.** `POST /ai/sessions/{id}/tasks/{proposal_id}/resolve` refuses a malformed proposal id (`400 validation`), a proposal not visible to the session/tenant/user (`404 not_found`), and any row whose kind resolver is not the read-only `record_only` (`403 hitl_write_forbidden`). Previously a malformed id or an unresolvable proposal skipped the guard entirely; no refusal changes the task state. Read-only `ask_user` cards still resolve.
+
+### Changed
+
+- **The companion app owns medication reminders only while it says it schedules them.** When a patient has a confirmed push endpoint registered through a bridge integration bound to that patient (same `user_integrations.patient_id`, `ACTIVE`), the server stops fanning out the scheduled `MEDICATION_REMINDER` notification — the device's local reminder is the single notification. The app now reports `reminders_enabled` on every `POST /notifications/register-device` heartbeat (new `mobile_push_targets.reminders_enabled`, default `false`, absent field = older app = not scheduling); a bound device with reminders off, an older app, or a flip to `false` keeps/restores server reminders on the next pass, so there is no silent gap. The binding must also be fresh (`last_seen_at` inside `NOTIFICATION_APP_BOUND_FRESHNESS_DAYS`, default 7, range 1–90); a stale target resumes server reminders and is deactivated on its next failed dispatch. The trigger is not deleted and its schedule keeps advancing; result, security and system notifications are never suppressed, and patients with no app bound still receive web/PWA reminders. Suppression is opt-in per emitter: `emit(..., app_bound_suppressible=True)` is passed only by the scheduled medication-reminder path; every other emitter defaults to emitting, so a future signal (such as the missed-dose escalation) is never silenced by inheritance. The ownership check fails open — a DB error logs the exception class only and emits the reminder. Each suppression is audited with the kind/patient/reason code only (no medication name). Operators can disable the rule with `NOTIFICATION_SUPPRESS_APP_BOUND_MEDICATION_REMINDERS=false`. The merged missed-dose escalation (PR #300) emits with the safe default (`app_bound_suppressible=False`), so an app-bound patient still receives it.
+
+## [v0.15.0-rc.1] - 2026-12-10
+
+### Fixed
+
+- **Bridge / SDK B0 blockers.** A failed `POST /sync` now returns a real 4xx/5xx with the typed error envelope instead of HTTP 200 `{success:false}` (the legacy `success`/`error_code` keys stay in the body), so SDK retry logic fires. A batch beyond **1000 records** (flat plus nested examination records) is refused with `413 payload_too_large`. The signed API gains replay defence: an identical signature+timestamp replayed within 10 minutes answers `401 replay`, while a retry of a different body or a fresh timestamp passes. The bridge credential can no longer read a sibling patient's notification inbox (`?patient_id=` is ignored and the inbox is pinned to the bound patient), and push registration is now challenge-gated: `POST /notifications/register-device` stores the endpoint **pending** and pushes a one-time challenge to it (`202`), `POST /notifications/confirm-device` activates it (`409 challenge_invalid` on an unknown/used/foreign challenge), and only confirmed endpoints receive notifications — re-registering resets to pending. `POST /ai/sessions/{id}/tasks/{proposal_id}/resolve` refuses write-kind proposals over the bridge (`403 hitl_write_forbidden`); read-only `ask_user` cards may still be answered. `GET /changes` never advances its cursor past undelivered rows: it reports per-type `truncated` and hands back a keyset cursor that resumes without skipping. Every bridge call now writes one redacted audit event (integration id, method, templated route, outcome — no PHI).
+
+### Added
+
+- **`POST /sync` carries per-row identity and a coded-value field, and reports the ingest outcome.** A client record may now send `external_id` (the app computes a per-emitted-row `UUIDv5`) so replays dedupe and corrections update the matching row instead of appending, and `value_codeable_concept` so a STATE biomarker receives a coding pair instead of `value_string`. The response adds `rejected`, `mapping_gaps` and `possible_duplicates` as `[{code, count}]` buckets — never a display text, timestamp or patient id. Both new request fields are optional, so an older app behaves exactly as before.
+- **The catalog seeds the new Health Connect types, so wearable sync maps them instead of storing raw rows.** Resting heart rate, HRV (RMSSD), VO₂max, sleep stages, exercise type/duration/energy, speed, power, floors, wheelchair pushes, body fat, lean and bone mass, basal metabolic rate, nutrition energy and macros, hydration, mindfulness, and menstrual flow and period now have global definitions and units, plus the accepted state codes for sleep stage, exercise type and menstrual flow. These types no longer arrive as a `mapping_gap` or depend on a tenant-scoped auto-created definition.
+
+## [v0.14.0-rc.6] - 2026-12-10
+
+### Fixed
+
+- **Release artifacts now pin the release tag, not `main`.** A tag created by CI did not trigger the image build, so `manifest.json` named `:main@sha256:…` images — a branch ref that the post-publish smoke refuses. A CI-created tag now dispatches its own image build, and the release gate only accepts a build made from the tag, so the manifest names `:<version>@sha256:…`.
+
+## [v0.14.0-rc.5] - 2026-12-10
+
+### Fixed
+
+- **The install bootstrap orders prerelease versions correctly.** `version_cmp` compared prerelease strings by prefix, so `rc.10` sorted *before* `rc.9`; it now compares identifiers field by field (numeric before alphanumeric, shorter list sorts earlier) and the "existing install" line says "requested release" when a specific tag was pinned rather than "latest stable".
+
+## [v0.14.0-rc.4] - 2026-12-10
+
+### Added
+
+- **Ops baseline: a token-gated `/metrics` surface, an operator status endpoint, and backup-health monitoring.** Remote Prometheus scrapes require the env-only `HA_METRICS_TOKEN` (loopback is allowed by default); labels are limited to templated route/method/status and never carry tenant, patient, user or raw-path ids. `GET /api/v1/admin/system/status` (SYSTEM_ADMIN) reports DB/migration head, queue depth, last backup success age, storage bytes and the rolling 5xx rate. A SYSTEM notification alert channel (plus the configured SMTP email) fires for a 5xx threshold and for backup `failed`/`stale`/`unconfigured`/`no_scheduler` transitions. `scripts/install-backup-scheduler.sh` offers a non-root user-level timer/crontab and writes the marker the hourly Celery monitor reads; `BACKUP_KEEP` retention is unchanged.
+
+### Changed
+
+- **The capability wall now states the care-team and reminder behaviour the code actually ships.** Care-team sharing is described as staff grants on a patient's record with ranked permission and optional expiry plus request-based patient shares, and the reminder proof claims medication reminders only — the "family caregiver", "specific records" and follow-up-reminder claims are removed (BUG-011/027/030).
+- **Backend and frontend images are published for `linux/amd64` and `linux/arm64`.** Each tagged build pushes one multi-arch manifest per image, so an arm64 host pulls the native image from the same digest pin the release manifest records; no `--platform` override is needed (BUG-026).
+
+### Fixed
+
+- **The setup wizard no longer leaks hardcoded English, and the calendar/search labels now match what they do.** The remaining setup-step copy (progress, demographics/extensions fields, status badges and form actions) comes from the six-locale catalogue and a targeted inventory test fails on a new literal; the month-bounded calendar view is labelled "This month" instead of "History", and the record search says which record types it covers instead of claiming a global search (BUG-020/028/029).
+- **An invited household member can link an existing patient record instead of being pushed to create a duplicate.** The "link your patient record" setup step now opens the link flow (`/patients?link=patient`) rather than the create modal, and the page offers an explicit "Link this record" action with a create fallback only when no record is available. The admin wizard no longer treats "your household" and "your family doctor" as mandatory, so a household funnel closes without inventing a clinic organization or doctor entry (BUG-019).
+- **Reference ranges resolve one way in the API and the UI.** A result's printed lab range wins; otherwise the most-specific stratified catalog row matching the patient's sex-at-birth, age, unit and `applies_to` tag applies; otherwise the default range. Sex-at-birth is a new optional patient field (administrative gender is only a fallback while it is unset), pregnancy/pediatric rows are now honoured, and observation/trends responses carry the resolved range with its source so the badge and the value's relative score cannot disagree (BUG-015).
+- **A lab result written through the FHIR facade now lands on its biomarker.** Observation create/update resolves the code against the catalog — exact LOINC first, then name or alias, preferring a tenant override over the global catalog — and stores the matching `biomarker_id`; when nothing matches the row is kept raw and carries a `mapping_gap` flag in `meta_data` instead of vanishing into an "Unknown" trend series. Facade writes also accept an ISO `effectiveDateTime` (BUG-016).
+- **A corrected lab result replaces its old value instead of duplicating it.** Observations now carry the same stable source identity as documents and examinations (`source_integration_id` + `external_id`), enforced by a partial unique index on `(tenant, patient, integration, external_id)`; a re-pulled result with the same id updates value, unit, range and effective time in place, and an unchanged replay writes nothing. Rows without an upstream id keep the value-shaped fallback, and a same-time/same-code row with another value is kept but reported as a `possible_duplicate` on the sync result instead of being silently dropped or duplicated. Existing rows are not backfilled (BUG-014).
+- **Blood pressure is one reading again.** A systolic/diastolic pair from a wearable or webhook now shares one `reading_id` and one timestamp instead of appearing as two unrelated points minutes apart, while a FHIR panel (`85354-9` + `component[]`) renders both markers from its components. Both source rows are kept — nothing is merged or deleted. Existing rows are grouped by the reversible `backend/scripts/backfill_blood_pressure_reading_ids.py` (dry-run by default) (BUG-013).
+- **Lab units are normalized once, at ingest.** Every connector and OCR result now converts both the measured value and its printed reference range to the biomarker catalog's preferred unit through one table (`g/L` ↔ `g/dL`, `mg/dL` ↔ `mmol/L` per analyte molar mass, `µg/mL` ↔ `nmol/L`, `mIU/L` ↔ `µIU/mL`, plus temperature, mass/length and glucose). The untouched value and unit stay in `raw_value`/`raw_unit_id`. When no declared conversion reaches the preferred unit the row keeps its printed unit, is marked `unit_unconverted` in the new `meta_data` column, and is never scored against a preferred-unit range (BUG-008). Existing history is not rewritten; `backend/scripts/report_unit_normalization.py` prints a dry-run report of the rows a backfill would touch.
+- **A plain user can export their own record again.** The settings route now requires the patient export permission instead of the group one, and group/system scopes stay locked unless the matching export permission is held.
+- **Reminders fire at the wall-clock time in the user's timezone.** Trigger times were computed against UTC, so a 09:00 dose fired at 11:00 in Athens and 01:00 in California. A trigger now resolves its IANA zone from the trigger config, then the user's zone, then the tenant's, then UTC, and both DST transitions produce exactly one reminder (an ambiguous fall-back time takes its first occurrence; a nonexistent spring-forward time is shifted forward on the same day). The zone is set on `PATCH /api/v1/me/timezone` and the existing tenant update; invalid IANA names are rejected.
+- **Medication reminders are a real list/create/delete surface.** The medication page loads the user's existing triggers, creates and deletes them through the notification API, and the copy is translated; the fabricated "Daily Routine" card is gone.
+- **Full backups now include immunizations.** The FHIR bundle carries each patient's `Immunization` (vaccine CVX code and administered date) and the restore path brings it back, closing a silent omission in export/import.
+- **Invites and admin password resets can now send email.** A configured SMTP server delivers the invite's single-use link and a password-reset notice through a certificate-verified STARTTLS/SSL channel; the copy-paste invite token remains the fallback when SMTP is unconfigured or delivery fails. `SMTP_TLS_MODE` (`starttls`/`ssl`/`none`, plaintext only for a loopback host) and `SMTP_CA_FILE` are available; `SMTP_PASSWORD` stays environment-only and is never logged.
+- **Hostile document text can no longer drive extraction.** Uploaded documents are treated as untrusted: aggregated text is scanned before any model call, and a high-risk prompt-injection verdict stops the extraction without writing observations or medications. The examination's existing status shows `blocked_injection`; document text and matched snippets are never logged.
+- **Extraction limitations are documented and surfaced, and a blocked run reads as blocked.** The examination detail now shows a one-line status: a `blocked_injection` run gets a clear "blocked: hostile document text" badge explaining that no observations or medications were written, while a normal run links to the documented extraction limitations and known gaps. Each known gap is listed with an owner and a status; this is a status line, not a review queue, and it adds no accept/reject actions (BUG-022).
+
+## [v0.14.0-rc.3] - 2026-12-09
+
+### Added
+
+- **A read-only user-profile envelope is available at `GET /api/v1/me/profile`.** It projects the signed-in account onto the family user-profile contract; `details` carries the home tenant and role only, never patient or clinical data. The account page and security settings remain the product surfaces.
+
+### Changed
+
+- **The biomarker detail page no longer shows a fabricated "AI Insights" tab.** The tab rendered fixed "stable / within range / +0.4%" copy regardless of the patient's data; it is removed rather than replaced in this phase.
+
 - **English is the default interface language when no saved preference exists.** Browser language is no longer used; a saved user preference, then the tenant/system default, then English wins. The sign-in selector is a preview until the account preference loads.
+
+- **Notification preferences now live in Settings → Notifications.** The Notification Center keeps the inbox, biomarker rules, reminders and admin surfaces; `/notifications/settings` redirects to `/settings/notifications`.
 
 ### Added
 
@@ -39,7 +1508,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Russian (ru) UI copy review and Windows i18n gates.** Replaced leftover English strings and mixed labels (`health journey`, `passkey`, `Slug`, `Email`, `MRN`, `TTL`, push-notification variants), corrected Russian plural agreement and phone placeholder, and moved hardcoded English strings in integration, setup, agent settings, OAuth client, biomarker-not-found and organization screens into `t()` keys translated across all seven locales. Normalized Windows path separators in the date-format and literal-budget test guards, made translation scripts write UTF-8 output on cp1251 consoles, and made the coding-system contract test compare raw UTF-8 bytes instead of newline-translated text.
+- **Re-extraction no longer destroys manual corrections.** Observations and medications attached to an examination now carry an `origin` marker; the extraction pipeline replaces only model-origin (`ai`) rows and keeps `manual`, `verified` and `rejected` rows, so a user's correction survives a re-run and a rejected suggestion is not offered again.
+- **Bridge-supplied examination records survive re-extraction.** Records pushed by the Android bridge are stamped as client data (`manual`), not AI output, so re-running extraction on the same examination no longer deletes them. Direct medication creates are stamped `manual` for the same reason.
+- **AI extraction catalogs are tenant-scoped.** The prompt catalog and the persistence slug/name maps now read only the current tenant's catalog plus global rows, so another tenant's biomarker or medication names can never leak into the prompt or win the bind on write. The auto-catalog slug de-dupe is tenant-scoped too, so a foreign tenant's slug no longer suppresses a new definition for the current tenant.
+- **Russian (ru) UI copy review and Windows i18n gates.** Unified Russian terminology for access keys, slugs, MRN, push notifications and care pathways, fixed phone placeholder and plural agreement, moved remaining hardcoded strings in integration/setup/biomarker/organization screens into existing or new `t()` keys translated across all seven locales, and fixed Windows path-separator, console encoding and CRLF comparisons in the i18n gates.
 
 ## [v0.14.0-rc.2] - 2026-12-06
 
@@ -547,7 +2019,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.11.0] - 2026-11-20
 
 ### Added (self-host installer)
-- **One-line installer and source-free compose bundle (plan 69 P4).**
+- **One-line installer and source-free compose bundle.**
   `scripts/install.sh` and the generated `scripts/bootstrap.sh` install a
   released Health Assistant stack on a fresh Docker host, with
   `installer.json` as the product contract, `manifest.json`/`SHA256SUMS`
@@ -615,7 +2087,7 @@ code; only the release assets' operator scripts and version metadata move.
 
 ### Changed (backup / restore — throwaway target)
 - **Restoring no longer touches the live database.** `scripts/restore.sh` is
-  a throwaway-target procedure (plan 65, ADR-0063 §4): it requires an explicit
+  a throwaway-target procedure: it requires an explicit
   `--target <new-db>`, refuses the live database / `postgres` / `template*` /
   the test database, asks for a typed confirmation (or `--yes`), and treats
   `--drop-existing` as the disposable-target confirmation. The old

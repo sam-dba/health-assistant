@@ -2,6 +2,25 @@ import api from '../api/axios';
 import { db } from './db';
 import { DataSourceType } from '../types/biomarker';
 
+export { getCgmAnalytics } from './cgmService';
+export type {
+  CgmAgp,
+  CgmAgpBin,
+  CgmAgpReason,
+  CgmAnalyticsParams,
+  CgmAnalyticsResponse,
+  CgmBurdenStat,
+  CgmGmi,
+  CgmMetrics,
+  CgmQuality,
+  CgmRangeStat,
+  CgmSource,
+  CgmThresholdOverrides,
+  CgmThresholdRangeStat,
+  CgmThresholds,
+  CgmWindow,
+} from './cgmService';
+
 export async function getDashboardData(
   _tenantId: string,
   patientId?: string,
@@ -153,6 +172,57 @@ export async function getBiomarkerTrends(
     }
     throw error;
   }
+}
+
+export async function getDashboardBiomarkerTrends(
+  tenantId: string,
+  biomarkerCodes: string,
+  patientId: string,
+): Promise<{ biomarkers: Record<string, any[]> }> {
+  const allTime = await getBiomarkerTrends(
+    tenantId,
+    biomarkerCodes,
+    'all-time',
+    patientId,
+    '1 month',
+  );
+  const allBiomarkers = allTime?.biomarkers ?? {};
+  const telemetrySlugs = Object.entries(allBiomarkers)
+    .filter(([, points]) =>
+      Array.isArray(points) &&
+      points.some((point: any) => point?.source_type === 'telemetry'),
+    )
+    .map(([slug]) => slug);
+  if (telemetrySlugs.length === 0) return { biomarkers: allBiomarkers };
+
+  const merged: Record<string, any[]> = { ...allBiomarkers };
+  const remaining = new Set(telemetrySlugs);
+  for (const window of [
+    { period: 'last-7-days', aggregation: '1 hour' },
+    { period: 'last-30-days', aggregation: '1 day' },
+  ]) {
+    if (remaining.size === 0) break;
+    try {
+      const recent = await getBiomarkerTrends(
+        tenantId,
+        Array.from(remaining).join(','),
+        window.period,
+        patientId,
+        window.aggregation,
+      );
+      const recentBiomarkers = recent?.biomarkers ?? {};
+      for (const slug of Array.from(remaining)) {
+        const points = recentBiomarkers[slug];
+        if (Array.isArray(points) && points.length > 0) {
+          merged[slug] = points;
+          remaining.delete(slug);
+        }
+      }
+    } catch {
+      // Keep the all-time series when a recent telemetry fetch is unavailable.
+    }
+  }
+  return { biomarkers: merged };
 }
 
 export async function getCachedBiomarkerTrends(patientId: string, period: string) {

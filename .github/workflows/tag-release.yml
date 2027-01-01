@@ -39,7 +39,7 @@ jobs:
       contents: write # create and push the annotated tag
       actions: write # dispatch release.yml at that tag
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -124,5 +124,12 @@ jobs:
 
           git tag -a "${TAG}" -m "Release ${VERSION}" "${GITHUB_SHA}"
           git push origin "refs/tags/${TAG}"
+
+          # A tag pushed with GITHUB_TOKEN does not fire the workflows'
+          # `on: push`, so the image build must be dispatched explicitly — and
+          # BEFORE the release workflow, whose gate refuses to build a manifest
+          # from a same-commit `main` run (branch refs, not `:<version>`). Order
+          # matters: the release gate waits for the tag-ref publish run.
+          gh workflow run docker-publish.yml --ref "${TAG}"
           gh workflow run release.yml --ref "${TAG}"
-          echo "Tagged ${TAG} on ${GITHUB_SHA} and dispatched the release."
+          echo "Tagged ${TAG} on ${GITHUB_SHA}; dispatched the image build and the release."

@@ -26,6 +26,9 @@ Health deltas (recorded per plan 17 Phase 3 + plan 26 Phase 5):
   ``embed``. The decision kinds are health task types
   (``decision_tool_dispatch`` &c.); ADR-0036: setup binds only the
   ``decision`` default slot (kind slots inherit).
+* **Embeddings are system-only (plan 260).** The ``embed`` task is declared
+  ``system_only``; ``bind_embeddings`` gap-fills only at SYSTEM scope, so
+  tenant/user setup never binds the shared embeddings slot.
 * **Decision-only presets** (wire type ``decision``, e.g. ``typesafe``)
   validate via the decision probe (D13/D18) — one minimal typed question
   under the abort timeout; a classified failure persists nothing. They ride
@@ -55,10 +58,19 @@ from app.ai.providers.enums import ProviderType, TaskType
 from app.ai.providers.errors import ClassifiedProviderError, classify_provider_error
 from app.ai.providers.presets import ALL_PRESETS, decision_probe_model_id
 from app.ai.providers.registry import ensure_wired_provider_type
-from app.ai.providers.service import guard_api_base
+from app.ai.providers.resolution import provider_visible_at_scope
+from app.ai.providers.service import (
+    AssignmentReferenceError,
+    _provider_name_conflict,
+    guard_api_base,
+)
 from app.ai.providers.task_defs import ensure_task_def, task_def_id
-from app.ai.providers.task_registry import setup_slot_task_id
+from app.ai.providers.task_registry import (
+    setup_slot_task_id,
+    validate_task_scope_allowed,
+)
 from app.core.encryption import decrypt_secret, encrypt_secret
+from app.core.errors import ConflictError
 from app.models.ai_provider_model import (
     AIModel,
     AIProviderModel,
@@ -66,6 +78,7 @@ from app.models.ai_provider_model import (
     AITaskAssignment,
 )
 from app.models.enums import AIModelCapability
+from app.services.audit.audit_service import log_audit_action
 
 logger = logging.getLogger(__name__)
 
@@ -367,6 +380,17 @@ async def _slot_alive(
     model = (await db.execute(select(AIModel).where(AIModel.id == row.model_id))).scalars().first()
     if model is None:
         return row, None
+    if row.provider_id is not None and str(model.provider_id) != str(row.provider_id):
+        return row, None
+    provider = (
+        (await db.execute(select(AIProviderModel).where(AIProviderModel.id == model.provider_id)))
+        .scalars()
+        .first()
+    )
+    if provider is None or not provider_visible_at_scope(
+        provider, scope=scope, tenant_id=tenant_id, user_id=user_id
+    ):
+        return row, None
     return row, model
 
 
@@ -382,6 +406,12 @@ async def _bind_slot(
     """Bind a slot at the given scope, deactivating sibling active rows
     (mirrors the CRUD surface's one-active-assignment invariant). Never
     touches rows of another scope."""
+    if not provider_visible_at_scope(provider, scope=scope, tenant_id=tenant_id, user_id=user_id):
+        raise AssignmentReferenceError(
+            "The provider reference is not available at this assignment's scope."
+        )
+    if str(model.provider_id) != str(provider.id):
+        raise AssignmentReferenceError("The model does not belong to the referenced provider.")
     await ensure_task_def(db, task_type)
     filters = [
         AITaskAssignment.scope == scope,
@@ -520,13 +550,15 @@ async def setup_provider_from_preset(
     name: str | None = None,
     options: SetupOptions | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    actor: Any = None,
 ) -> SetupOutcome:
     """Run the §15 setup flow for one preset, at the requested scope
     (SYSTEM / TENANT / USER — the caller enforces role access).
 
     Decision-only presets (wire type ``decision``) validate via the decision
     probe instead of a catalog fetch (D13); mixed presets carry their
-    decision models alongside the chat catalog.
+    decision models alongside the chat catalog. Embeddings (``embed``) are
+    system-only: non-system scopes skip the embeddings binding entirely.
     """
     options = options or SetupOptions()
     preset = ALL_PRESETS.get(preset_key)
@@ -547,8 +579,17 @@ async def setup_provider_from_preset(
         existing.api_base = preset["base_url"]
         provider = existing
     else:
+        provider_name = (name or "").strip() or preset["name"]
+        if await _provider_name_conflict(
+            db,
+            scope=scope,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            name=provider_name,
+        ):
+            raise ConflictError(f"A provider named '{provider_name}' already exists.")
         provider = AIProviderModel(
-            name=(name or "").strip() or preset["name"],
+            name=provider_name,
             scope=scope,
             tenant_id=tenant_id,
             user_id=user_id,
@@ -730,7 +771,8 @@ async def setup_provider_from_preset(
             ),
             None,
         )
-    if options.bind_embeddings and embeddings_resolved_id:
+    system_scope = str(getattr(scope, "value", scope)).upper() == "SYSTEM"
+    if options.bind_embeddings and system_scope and embeddings_resolved_id:
         _, embeddings_model = await _slot_alive(
             db, scope, tenant_id, user_id, setup_slot_task_id("embeddings")
         )
@@ -773,6 +815,28 @@ async def setup_provider_from_preset(
         if assigned_decision:
             await db.flush()
 
+    if actor is not None:
+        await log_audit_action(
+            required=True,
+            session=db,
+            tenant_id=provider.tenant_id,
+            user_id=getattr(actor, "user_id", None),
+            action="ai.provider.setup",
+            resource_type="ai_provider",
+            resource_id=provider.id,
+            new_value={
+                "preset_key": preset_key,
+                "scope": scope.value if isinstance(scope, AIScope) else scope,
+                "catalog_count": len(persist_catalog) + len(decision_rows),
+                "curated_missed": curated_missed,
+                "assigned_chat_model": assigned["chat"],
+                "assigned_vision_model": assigned["vision"],
+                "assigned_stt_model": assigned["stt"],
+                "assigned_embeddings_model": assigned["embed"],
+                "assigned_decision_slots": assigned_decision or None,
+            },
+        )
+
     await db.commit()
 
     return SetupOutcome(
@@ -792,6 +856,8 @@ async def set_default_model(
     provider: AIProviderModel,
     model_name: str,
     task: str = "default",
+    *,
+    actor: Any = None,
 ) -> AIModel:
     """Bind one of the provider's models to a task slot at the PROVIDER's
     own scope (the endpoint enforces role access via ``check_scope_access``).
@@ -802,6 +868,7 @@ async def set_default_model(
     """
     if TaskType.from_string(task) is None:
         raise ValueError(f"unknown task '{task}'")
+    validate_task_scope_allowed(task, provider.scope)
     model_name = model_name.strip()
     if not model_name:
         raise ValueError("model_name is required")
@@ -841,9 +908,14 @@ async def set_default_model(
         await db.flush()
 
     required = required_capabilities_for_task(task)
+    required_values = {r.value for r in required}
     have = set(model.get_capabilities())
-    if required and not any(c in have for c in (r.value for r in required)):
-        raise ValueError(f"task requires the '{sorted(r.value for r in required)[0]}' capability")
+    if required and not any(c in have for c in required_values):
+        raise ValueError(f"task requires the '{sorted(required_values)[0]}' capability")
+    declared_kinds = [cap for cap in have if cap in ("embeddings", "stt", "tts")]
+    if declared_kinds and not any(kind in required_values for kind in declared_kinds):
+        kind = declared_kinds[0]
+        raise ValueError(f"{kind} models are assigned to {kind} tasks only")
 
     await _bind_slot(
         db,
@@ -854,5 +926,20 @@ async def set_default_model(
         provider,
         model,
     )
+    if actor is not None:
+        await log_audit_action(
+            required=True,
+            session=db,
+            tenant_id=provider.tenant_id,
+            user_id=getattr(actor, "user_id", None),
+            action="ai.default.set",
+            resource_type="ai_provider",
+            resource_id=provider.id,
+            new_value={
+                "task": task,
+                "model_name": model.model_name,
+                "model_id": str(model.id),
+            },
+        )
     await db.commit()
     return model

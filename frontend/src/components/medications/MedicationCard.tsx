@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Pill, ExternalLink, Stethoscope, Clock, Info, Edit2, Trash2, Box, MoreVertical, Sparkles } from 'lucide-react';
-import { MedicationRecord, MedicationTiming } from '../../services/medicationService';
+import { MedicationRecord } from '../../services/medicationService';
+import { formatMedicationTiming } from '../../utils/medicationTiming';
 import { MedicationAIActions } from '../ui/MedicationAIActions';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,21 +15,6 @@ export interface MedicationCardProps {
   onDelete?: (med: MedicationRecord) => void;
   compact?: boolean;
 }
-
-const formatFrequency = (t: any, timing?: MedicationTiming) => {
-  if (!timing) return '';
-  if (timing.display) return timing.display;
-  if (timing.as_needed) return t('medications.as_needed');
-  
-  const parts: string[] = [];
-  if (timing.type === 'daily' && timing.frequency) {
-    parts.push(`${timing.frequency}x ${t('medications.daily')}`);
-  }
-  if (timing.time_of_day && timing.time_of_day.length > 0) {
-    parts.push(timing.time_of_day.join(', '));
-  }
-  return parts.join(' • ');
-};
 
 const MedicationCard: React.FC<MedicationCardProps> = ({ 
   medication, 
@@ -94,7 +80,7 @@ const MedicationCard: React.FC<MedicationCardProps> = ({
     return createPortal(
       <div 
         ref={menuRef}
-        className="fixed w-56 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-9999 py-2 animate-in zoom-in-95 duration-200"
+        className="fixed w-56 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-popover py-2 animate-in zoom-in-95 duration-200"
         style={{
           top: `${coords.top + 8}px`,
           left: `${coords.left - 224 + coords.width}px`,
@@ -140,7 +126,7 @@ const MedicationCard: React.FC<MedicationCardProps> = ({
   }, [menuOpen, coords, medication, t, navigate, onEdit, onDelete]);
 
   return (
-    <div className={`relative flex flex-col ${compact ? 'p-3 sm:p-4 max-w-sm min-h-[110px]' : 'p-4 sm:p-6 w-full min-h-[140px]'} bg-white dark:bg-dark-bg/60 border border-gray-100 dark:border-dark-border rounded-2xl group hover:border-indigo-300 transition-all shadow-xs`}>
+    <div className={`relative flex min-w-0 w-full flex-col group ${compact ? 'px-4 py-4 sm:px-5' : 'p-4 sm:p-6 min-h-[140px] bg-white dark:bg-dark-bg/60 border border-gray-100 dark:border-dark-border rounded-2xl hover:border-indigo-300 transition-all shadow-xs'}`}>
       {/* Actions */}
       <div className="absolute top-3 right-3 flex items-center space-x-1">
         {medication.code?.catalog_id && (
@@ -153,11 +139,15 @@ const MedicationCard: React.FC<MedicationCardProps> = ({
         )}
         
         <button 
+          type="button"
           ref={triggerRef}
           onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}
+          aria-label={t('common.actions')}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
           className={`p-2 rounded-xl transition-all ${menuOpen ? 'bg-indigo-50 text-indigo-600 shadow-inner' : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'}`}
         >
-          <MoreVertical className="w-5 h-5" />
+          <MoreVertical className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
@@ -200,7 +190,7 @@ const MedicationCard: React.FC<MedicationCardProps> = ({
               {medication.frequency && (
                 <span className="text-[9px] sm:text-[10px] font-black text-gray-500 dark:text-dark-muted uppercase flex items-center">
                   <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-1 opacity-50 shrink-0" />
-                  {formatFrequency(t, medication.frequency)}
+                  {formatMedicationTiming(t, medication.frequency)}
                 </span>
               )}
             </div>

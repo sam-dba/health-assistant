@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
 import {
   Clock,
   Activity,
@@ -17,6 +19,7 @@ import {
 import { 
   getEvent, 
   deleteEvent, 
+  updateEvent,
   ClinicalEventStatus,
   ClinicalEvent
 } from '../../services/clinicalEventService';
@@ -27,8 +30,12 @@ import { AnatomyGraphModal } from '../../components/anatomy/AnatomyGraphModal';
 import { markerForStructure, useAnatomyAtlas } from '../../components/anatomy/atlas';
 import { ExaminationCard } from '../../components/examinations/ExaminationCard';
 import { LoadingState } from '../../components/ui/LoadingState';
+import { FormattedText } from '../../components/ui/FormattedText';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StickyToolbar } from '../../components/ui/StickyToolbar';
+import { PatientContextBanner } from '../../components/shared/PatientContextBanner';
+import { Modal } from '../../components/ui/Modal';
+import { localToday } from '../../utils/localToday';
 
 import { useUIStore } from '../../store/slices/uiSlice';
 import { ClinicalEventModal } from '../../components/events/ClinicalEventModal';
@@ -45,6 +52,12 @@ const ClinicalEventDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const showConfirmation = useUIStore(state => state.showConfirmation);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [occurrenceOpen, setOccurrenceOpen] = useState(false);
+  const [occurrenceBusy, setOccurrenceBusy] = useState(false);
+  const [occDate, setOccDate] = useState(localToday());
+  const [occIntensity, setOccIntensity] = useState('5');
+  const [occNotes, setOccNotes] = useState('');
   const figureOrder = useAnatomyAtlas((s) => s.figureOrder);
   const ensureLoaded = useAnatomyAtlas((s) => s.ensureLoaded);
 
@@ -123,17 +136,64 @@ const ClinicalEventDetail: React.FC = () => {
           await deleteEvent(event.id);
           navigate(`/patients/${event.patient_id}/events`);
         } catch (err) {
-          console.error("Failed to delete event", err);
+          toast.error(apiDetail(err) || t('events.status_update_failed'));
         }
       }
     });
+  };
+
+  const addOccurrence = async () => {
+    if (!event || occurrenceBusy) return;
+    setOccurrenceBusy(true);
+    try {
+      const nextOccurrences = [
+        ...(event.occurrences || []),
+        {
+          date: occDate,
+          time: new Date().toTimeString().slice(0, 5),
+          intensity: Math.max(0, Math.min(10, Number(occIntensity) || 0)),
+          location: (event.event_metadata?.body_location as any)?.label
+            || (event.event_metadata?.body_location as any)?.id
+            || undefined,
+          notes: occNotes.trim() || undefined,
+        },
+      ];
+      const updated = await updateEvent(event.id, { occurrences: nextOccurrences });
+      setEvent(updated);
+      setOccurrenceOpen(false);
+      setOccNotes('');
+      toast.success(t('events.occurrence_added'));
+    } catch (err) {
+      toast.error(apiDetail(err) || t('events.occurrence_add_failed'));
+    } finally {
+      setOccurrenceBusy(false);
+    }
+  };
+
+  const changeStatus = async (next: ClinicalEventStatus) => {
+    if (!event || statusBusy) return;
+    setStatusBusy(true);
+    try {
+      const updated = await updateEvent(event.id, {
+        status: next,
+        ...(next === ClinicalEventStatus.RESOLVED
+          ? { resolved_date: event.resolved_date || new Date().toISOString() }
+          : {}),
+      });
+      setEvent(updated);
+      toast.success(t('events.status_updated'));
+    } catch (err) {
+      toast.error(apiDetail(err) || t('events.status_update_failed'));
+    } finally {
+      setStatusBusy(false);
+    }
   };
 
   if (loading) return <LoadingState variant="section" showText={true} />;
   if (!event) return (
     <div className="max-w-7xl mx-auto p-8 text-center">
       <h2 className="text-2xl font-bold text-gray-900 dark:text-dark-text">{t('events.not_found')}</h2>
-      <button onClick={() => navigate(-1)} className="mt-4 text-blue-600 hover:underline">{t('common.back')}</button>
+      <button onClick={() => navigate(-1)} className="mt-4 min-h-6 text-blue-600 hover:underline">{t('common.back')}</button>
     </div>
   );
 
@@ -149,21 +209,66 @@ const ClinicalEventDetail: React.FC = () => {
         showBackButton={true}
       />
 
+      <PatientContextBanner recordPatientId={event.patient_id} />
+
       <StickyToolbar
         actions={
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={statusBusy}
+              onClick={() => setOccurrenceOpen(true)}
+              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-text disabled:opacity-60"
+            >
+              {t('events.add_occurrence')}
+            </button>
+            {event.status !== ClinicalEventStatus.RESOLVED && (
+              <button
+                type="button"
+                disabled={statusBusy}
+                onClick={() => changeStatus(ClinicalEventStatus.RESOLVED)}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-text disabled:opacity-60"
+              >
+                {t('events.mark_resolved')}
+              </button>
+            )}
+            {event.status !== ClinicalEventStatus.ON_HOLD && event.status !== ClinicalEventStatus.RESOLVED && (
+              <button
+                type="button"
+                disabled={statusBusy}
+                onClick={() => changeStatus(ClinicalEventStatus.ON_HOLD)}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-text disabled:opacity-60"
+              >
+                {t('events.put_on_hold')}
+              </button>
+            )}
+            {event.status !== ClinicalEventStatus.ACTIVE && (
+              <button
+                type="button"
+                disabled={statusBusy}
+                onClick={() => changeStatus(ClinicalEventStatus.ACTIVE)}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 dark:border-dark-border dark:bg-dark-surface dark:text-dark-text disabled:opacity-60"
+              >
+                {t('events.reactivate')}
+              </button>
+            )}
             <button 
+              type="button"
               onClick={() => setIsEditModalOpen(true)}
+              aria-label={t('common.edit')}
               className="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-dark-surface border border-gray-200 dark:border-dark-border text-gray-700 dark:text-dark-text rounded-xl hover:bg-gray-50 dark:hover:bg-dark-border transition-all font-semibold shadow-xs text-sm"
             >
-              <Edit2 className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('common.edit')}</span>
+              <Edit2 className="w-4 h-4" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">{t('common.edit')}</span>
             </button>
             <button 
+              type="button"
               onClick={handleDelete}
+              aria-label={t('common.delete')}
+              title={t('common.delete')}
               className="p-2 text-gray-400 hover:text-red-600 transition-all"
             >
-              <Trash2 className="w-5 h-5" />
+              <Trash2 className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         }
@@ -183,14 +288,14 @@ const ClinicalEventDetail: React.FC = () => {
                   {getEventIcon(event.type_details?.slug || '', "w-6 h-6")}
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">{t('events.clinical_overview')}</h3>
+                  <h2 className="text-lg font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">{t('events.clinical_overview')}</h2>
                   <div className="flex flex-wrap items-center gap-y-2 gap-x-4 mt-2">
                     {getEventStatusBadge(event.status, t)}
                     <div className="flex items-center space-x-2 text-xs text-gray-400 font-bold uppercase tracking-wider bg-gray-50 dark:bg-dark-bg/50 px-3 py-1 rounded-lg border border-gray-100 dark:border-dark-border">
                       <Calendar className="w-3 h-3" />
                       <span>{event.onset_date ? new Date(event.onset_date).toLocaleDateString(uiLocale()) : t('common.unknown')}</span>
                       <ChevronRight className="w-3 h-3 text-gray-300" />
-                      <span>{event.resolved_date ? new Date(event.resolved_date).toLocaleDateString(uiLocale()) : (event.status === ClinicalEventStatus.ACTIVE ? t('events.ongoing') : '—')}</span>
+                      <span>{event.resolved_date ? new Date(event.resolved_date).toLocaleDateString(uiLocale()) : '—'}</span>
                     </div>
                   </div>
                 </div>
@@ -199,9 +304,7 @@ const ClinicalEventDetail: React.FC = () => {
 
             {event.description && (
               <div className="bg-gray-50 dark:bg-dark-bg/30 rounded-3xl p-6 mb-8 border border-gray-50 dark:border-dark-border">
-                <p className="text-gray-700 dark:text-dark-text leading-relaxed italic">
-                  "{event.description}"
-                </p>
+                <FormattedText value={event.description} className="leading-relaxed" />
               </div>
             )}
 
@@ -373,14 +476,14 @@ const ClinicalEventDetail: React.FC = () => {
                     <div className="flex items-center gap-4 mt-3 pt-2 border-t border-gray-50 dark:border-dark-border">
                       <button
                         onClick={() => setIsGraphModalOpen(true)}
-                        className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-600 transition-colors"
+                        className="flex items-center gap-1.5 min-h-6 text-[10px] font-bold text-indigo-500 hover:text-indigo-600 transition-colors"
                       >
                         <Network className="w-3.5 h-3.5" />
                         View Relations Graph
                       </button>
                       <button
                         onClick={() => navigate('/anatomy')}
-                        className="flex items-center gap-1 text-[10px] font-bold text-blue-500 hover:text-blue-600 transition-colors"
+                        className="flex items-center gap-1 min-h-6 text-[10px] font-bold text-blue-500 hover:text-blue-600 transition-colors"
                       >
                         Open Anatomy Explorer →
                       </button>
@@ -403,7 +506,7 @@ const ClinicalEventDetail: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-gray-100 dark:border-dark-border">
                 {event.event_metadata.body_location && (
                   <div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Body Location</p>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{t('events.body_location')}</p>
                     <div className="flex items-center space-x-2">
                        <Target className="w-3.5 h-3.5 text-blue-500" />
                        <p className="text-sm font-bold text-gray-900 dark:text-dark-text">{formatMetadataValue(event.event_metadata.body_location)}</p>
@@ -412,7 +515,7 @@ const ClinicalEventDetail: React.FC = () => {
                 )}
                 {event.event_metadata.intensity && (
                   <div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Intensity</p>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{t('events.intensity')}</p>
                     <div className="flex items-center space-x-2">
                        <Activity className="w-3.5 h-3.5 text-red-500" />
                        <p className="text-sm font-bold text-gray-900 dark:text-dark-text">{event.event_metadata.intensity} / 10</p>
@@ -421,7 +524,7 @@ const ClinicalEventDetail: React.FC = () => {
                 )}
                 {event.event_metadata.trigger && (
                   <div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Trigger</p>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{t('events.trigger')}</p>
                     <div className="flex items-center space-x-2">
                        <Zap className="w-3.5 h-3.5 text-yellow-500" />
                        <p className="text-sm font-bold text-gray-900 dark:text-dark-text">{event.event_metadata.trigger}</p>
@@ -456,7 +559,7 @@ const ClinicalEventDetail: React.FC = () => {
           <div className="space-y-6">
             <div className="flex items-center space-x-2 px-2">
               <Clock className="w-5 h-5 text-blue-500" />
-              <h3 className="text-lg font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">{t('events.episode_tracking')}</h3>
+              <h2 className="text-lg font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">{t('events.episode_tracking')}</h2>
               <span className="ml-2 px-2 py-0.5 bg-gray-100 dark:bg-dark-bg text-gray-500 rounded-full text-[10px] font-bold">
                 {event.occurrences?.length || 0}
               </span>
@@ -514,7 +617,7 @@ const ClinicalEventDetail: React.FC = () => {
               <div className="p-2 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl">
                 <FileText className="w-5 h-5 text-indigo-500" />
               </div>
-              <h3 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.related_visits')}</h3>
+              <h2 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.related_visits')}</h2>
             </div>
 
             <div className="space-y-4">
@@ -550,7 +653,7 @@ const ClinicalEventDetail: React.FC = () => {
               <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
                 <Activity className="w-5 h-5 text-blue-500" />
               </div>
-              <h3 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.related_biomarkers')}</h3>
+              <h2 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.related_biomarkers')}</h2>
             </div>
 
             <div className="space-y-4">
@@ -565,9 +668,9 @@ const ClinicalEventDetail: React.FC = () => {
                     className="p-4 bg-gray-50 dark:bg-dark-bg/50 rounded-2xl border border-gray-100 dark:border-dark-border group hover:border-blue-200 dark:hover:border-blue-900/30 cursor-pointer hover:shadow-md hover:bg-white dark:hover:bg-dark-surface transition-all"
                   >
                     <div className="flex items-center justify-between mb-2">
-                       <h4 className="text-xs font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">
+                       <h3 className="text-xs font-black text-gray-900 dark:text-dark-text uppercase tracking-tight">
                          {link.code?.text || link.code?.coding?.[0]?.display || link.biomarker_slug || 'Unknown'}
-                       </h4>
+                       </h3>
                        <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
                           {link.raw_value} {link.normalized_unit}
                         </span>
@@ -599,7 +702,7 @@ const ClinicalEventDetail: React.FC = () => {
                 <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
                   <Info className="w-5 h-5 text-blue-500" />
                 </div>
-                <h3 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.internal_coding')}</h3>
+                <h2 className="text-sm font-black text-gray-900 dark:text-dark-text uppercase tracking-widest">{t('events.internal_coding')}</h2>
               </div>
               
               <div className="space-y-4">
@@ -630,6 +733,68 @@ const ClinicalEventDetail: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={occurrenceOpen}
+        onOpenChange={(open) => !open && !occurrenceBusy && setOccurrenceOpen(false)}
+        title={t('events.add_occurrence')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addOccurrence();
+          }}
+          className="space-y-4"
+        >
+          <label className="block space-y-1 text-sm">
+            <span className="font-semibold text-gray-700 dark:text-dark-text">{t('common.date')}</span>
+            <input
+              type="date"
+              value={occDate}
+              onChange={(e) => setOccDate(e.target.value)}
+              required
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-border dark:bg-dark-bg dark:text-dark-text"
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-semibold text-gray-700 dark:text-dark-text">{t('events.intensity')} (0–10)</span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={occIntensity}
+              onChange={(e) => setOccIntensity(e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-border dark:bg-dark-bg dark:text-dark-text"
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-semibold text-gray-700 dark:text-dark-text">{t('events.occurrence_notes')}</span>
+            <textarea
+              rows={3}
+              value={occNotes}
+              onChange={(e) => setOccNotes(e.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-dark-border dark:bg-dark-bg dark:text-dark-text"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={occurrenceBusy}
+              onClick={() => setOccurrenceOpen(false)}
+              className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-bold text-gray-600 dark:border-dark-border dark:text-dark-muted"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={occurrenceBusy || !occDate}
+              className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {t('common.save')}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <ClinicalEventModal 
         isOpen={isEditModalOpen}

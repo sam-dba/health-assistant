@@ -36,6 +36,7 @@ from app.ai.providers.task_registry import (
     TASK_IDS,
     TASKS,
     TaskPhiClass,
+    TaskScopePolicy,
     TaskTrigger,
     capability_default_task,
 )
@@ -142,6 +143,7 @@ def test_registry_fields_use_closed_vocabularies():
     for task in TASKS:
         assert task.trigger in set(TaskTrigger)
         assert task.phi_class in set(TaskPhiClass)
+        assert task.scope_policy in set(TaskScopePolicy)
         assert AICallRoute(task.route.value) in routes
         assert task.accepts_priority is False, (
             "the single-slot law deleted priority (ADR-0037) — no task may re-introduce it"
@@ -196,7 +198,9 @@ def test_generated_typescript_carries_every_task():
     for task in TASKS:
         assert f'id: "{task.id}"' in source, f"{task.id} missing from the generated TS registry"
         assert f'labelKey: "{task.label_key}"' in source
+        assert f'scopePolicy: "{task.scope_policy.value}"' in source
     assert "AI_TASKS" in source and "AI_TASK_DEFS" in source
+    assert "AiTaskScopePolicy" in source
 
 
 def test_task_def_ids_are_pinned_by_the_namespace_contract():
@@ -221,10 +225,16 @@ def test_migration_task_defs_match_the_registry():
     from app.ai.providers.task_defs import task_def_rows
 
     live = {row["code"]: (str(row["id"]), row["label_key"]) for row in task_def_rows()}
-    assert frozen == live, (
-        "0003_ai_task_registry's frozen task-def rows drifted from the registry — "
-        "a new task belongs in the seed + a later data migration, never a silent edit"
-    )
+    # 0003 is the frozen baseline snapshot: its rows must never drift, while
+    # new tasks are added by the boot seeder (constitution rule 7b: a new task
+    # is a row + code, never a migration edit).
+    for code, frozen_entry in frozen.items():
+        assert live.get(code) == frozen_entry, (
+            "0003_ai_task_registry's frozen task-def rows drifted from the registry — "
+            "a new task belongs in the seed + the registry, never a silent edit of 0003"
+        )
+    added = set(live) - set(frozen)
+    assert added <= set(TASK_IDS), "the registry carries unexpected tasks"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not available")

@@ -10,6 +10,9 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { StickyToolbar } from '../../components/ui/StickyToolbar';
 import { useCreateIntent } from '../../hooks/useCreateIntent';
 import { FormModal } from '../../components/ui/FormModal';
+import { toast } from 'react-toastify';
+import { apiDetail } from '../../api/axios';
+import { formatDoctorName } from '../../utils/doctorName';
 
 const ORGANIZATION_TYPES = [
   { value: 'prov', label: 'organizations.hospital' },
@@ -29,6 +32,8 @@ function OrganizationList() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOrganization, setEditingOrganization] = useState<Organization | null>(null);
   const showConfirmation = useUIStore(state => state.showConfirmation);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   
   // Form state
   const [formData, setFormData] = useState({
@@ -118,6 +123,9 @@ function OrganizationList() {
   };
 
   const handleSubmit = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
     // Construct FHIR-like objects for the API
     const payload = {
       name: formData.name,
@@ -152,7 +160,9 @@ function OrganizationList() {
       fetchOrganizations();
       handleCloseModal();
     } catch (err) {
-      console.error('Failed to save organization:', err);
+      setSaveError(apiDetail(err) || t('common.error'));
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -167,8 +177,7 @@ function OrganizationList() {
           await deleteOrganization(id);
           fetchOrganizations();
         } catch (err) {
-          console.error('Failed to delete organization:', err);
-          alert(t('organizations.failed_delete'));
+          toast.error(apiDetail(err) || t('organizations.failed_delete'));
         }
       }
     });
@@ -216,13 +225,13 @@ function OrganizationList() {
           >
             <div className="flex justify-between items-start mb-4">
               <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/30 rounded-full flex items-center justify-center">
-                <Building className="w-6 h-6 text-indigo-500" />
+                <Building className="w-6 h-6 text-indigo-600" />
               </div>
               <div className="flex items-center space-x-1" onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => handleOpenModal(org)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-all active:scale-95" title={t('common.edit')}>
+                <button onClick={() => handleOpenModal(org)} className="p-2 text-muted-fg hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-all active:scale-95" title={t('common.edit')}>
                   <Edit2 className="w-4 h-4" />
                 </button>
-                <button onClick={() => handleDelete(org.id, org.name)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all active:scale-95" title={t('common.delete')}>
+                <button onClick={() => handleDelete(org.id, org.name)} className="p-2 text-muted-fg hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all active:scale-95" title={t('common.delete')}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -235,7 +244,7 @@ function OrganizationList() {
             
             <div className="space-y-3 pt-4 border-t border-gray-50 dark:border-dark-border">
               {org.address?.[0] && (
-                <div className="flex items-start text-sm text-gray-500 dark:text-dark-muted">
+                <div className="flex items-start text-sm text-muted-fg dark:text-dark-muted">
                   <MapPin className="w-4 h-4 mr-2 mt-0.5 shrink-0" />
                   <span className="truncate">
                     {org.address[0].line?.[0]}, {org.address[0].city}
@@ -243,13 +252,13 @@ function OrganizationList() {
                 </div>
               )}
               {org.telecom?.find(t => t.system === 'email') && (
-                <div className="flex items-center text-sm text-gray-500 dark:text-dark-muted">
+                <div className="flex items-center text-sm text-muted-fg dark:text-dark-muted">
                   <Mail className="w-4 h-4 mr-2 shrink-0" />
                   <span className="truncate">{org.telecom.find(t => t.system === 'email')?.value}</span>
                 </div>
               )}
               {org.telecom?.find(t => t.system === 'phone') && (
-                <div className="flex items-center text-sm text-gray-500 dark:text-dark-muted">
+                <div className="flex items-center text-sm text-muted-fg dark:text-dark-muted">
                   <Phone className="w-4 h-4 mr-2 shrink-0" />
                   <span>{org.telecom.find(t => t.system === 'phone')?.value}</span>
                 </div>
@@ -257,7 +266,7 @@ function OrganizationList() {
             </div>
 
             <div className="mt-6 pt-4 border-t border-gray-50 dark:border-dark-border flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity">
-               <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">View Details</span>
+               <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">{t('organizations.view_details')}</span>
                <div className="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
                   <Plus className="w-3 h-3 text-blue-600 transform rotate-45" />
                </div>
@@ -269,10 +278,10 @@ function OrganizationList() {
       {organizations.length === 0 && (
         <div className="flex flex-col items-center justify-center py-20 bg-gray-50 dark:bg-dark-bg/30 rounded-3xl border-2 border-dashed border-gray-200 dark:border-dark-border">
           <div className="w-16 h-16 bg-white dark:bg-dark-surface rounded-full flex items-center justify-center shadow-xs mb-4">
-            <Building2 className="w-8 h-8 text-gray-400" />
+            <Building2 className="w-8 h-8 text-muted-fg" />
           </div>
           <h3 className="text-lg font-bold text-gray-900 dark:text-dark-text">{t('organizations.no_organizations_added')}</h3>
-          <p className="text-gray-500 mt-1 mb-6">{t('organizations.start_adding_subtitle')}</p>
+          <p className="text-muted-fg mt-1 mb-6">{t('organizations.start_adding_subtitle')}</p>
           <button 
             onClick={() => handleOpenModal()} 
             className="px-8 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200/50 dark:shadow-none active:scale-95"
@@ -289,12 +298,18 @@ function OrganizationList() {
         title={editingOrganization ? t('organizations.edit_organization') : t('organizations.add_new_organization')}
         icon={Building2}
         onSubmit={handleSubmit}
+        submitting={isSaving}
         submitDisabled={!formData.name.trim()}
         submitLabel={editingOrganization ? t('organizations.update_organization') : t('organizations.save_organization')}
         cancelLabel={t('common.cancel')}
         size="md"
         bodyClassName="p-6 space-y-6"
       >
+        {saveError && (
+          <div role="alert" className="mx-6 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+            {saveError}
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
             <label className="block text-sm font-semibold text-gray-700 dark:text-dark-muted mb-1">{t('organizations.name')} *</label>
@@ -304,7 +319,7 @@ function OrganizationList() {
               className="w-full px-4 py-2 bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden transition-shadow dark:text-dark-text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Central City Hospital"
+              placeholder={t('organizations.name_placeholder')}
             />
           </div>
 
@@ -396,8 +411,8 @@ function OrganizationList() {
                   {formData.doctor_ids.includes(doctor.id) && <Plus className="w-3 h-3 text-white" />}
                 </div>
                 <div className="truncate">
-                  <p className="text-sm font-bold truncate">Dr. {doctor.name}</p>
-                  <p className="text-[10px] text-gray-500 truncate">{doctor.specialty}</p>
+                  <p className="text-sm font-bold truncate">{formatDoctorName(doctor.name, t('doctors.dr'))}</p>
+                  <p className="text-[10px] text-muted-fg truncate">{doctor.specialty}</p>
                 </div>
               </div>
             ))}

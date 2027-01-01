@@ -540,7 +540,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
     return shell(
       <div className="w-full bg-white dark:bg-dark-surface rounded-lg shadow-md p-8">
           <div className="text-center mb-6">
-            <img src={theme === 'dark' ? '/icon.svg' : '/icon-light.svg'} className="w-12 h-12 mx-auto mb-3" alt="Health Assistant Logo" />
+            <img src="/icon.png" className="w-12 h-12 mx-auto mb-3" alt="Health Assistant Logo" />
             <h1 className="text-2xl font-bold text-blue-600">
               {mfaEnrollment
                 ? t('auth.mfa_enroll_title', 'Set up two-factor authentication')
@@ -571,7 +571,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
                 <button
                   type="button"
                   onClick={copySecret}
-                  className="p-2 text-gray-400 hover:text-blue-600 rounded-lg transition-colors"
+                  className="p-2 text-muted-fg hover:text-blue-600 rounded-lg transition-colors"
                   title={t('mfa.copy', 'Copy')}
                 >
                   {secretCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -647,7 +647,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
             <button
               type="button"
               onClick={backToPasswordStep}
-              className="text-sm text-gray-500 dark:text-dark-muted hover:text-blue-600"
+              className="text-sm text-muted-fg dark:text-dark-muted hover:text-blue-600"
             >
               ← {t('auth.mfa_back', 'Back')}
             </button>
@@ -659,7 +659,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
   return shell(
     <div className="w-full bg-white dark:bg-dark-surface rounded-lg shadow-md p-8">
         <div className="text-center mb-8">
-          <img src={theme === 'dark' ? '/icon.svg' : '/icon-light.svg'} className="w-16 h-16 mx-auto mb-4" alt="Health Assistant Logo" />
+          <img src="/icon.png" className="w-16 h-16 mx-auto mb-4" alt="Health Assistant Logo" />
           <h1 className="text-3xl font-bold text-blue-600">Health Assistant</h1>
           <p className="text-gray-600 dark:text-dark-muted mt-2">
             {t('auth.sign_in_title')}
@@ -693,7 +693,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
               placeholder="you@example.com"
             />
             {ssoChecking && (
-              <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+              <p className="text-xs text-muted-fg mt-1 flex items-center gap-1">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 {t('auth.sso_checking', 'Checking single sign-on…')}
               </p>
@@ -712,7 +712,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
                 {ssoBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 {t('auth.sso_sign_in', 'Sign in with single sign-on')}
               </button>
-              <div className="flex items-center gap-3 text-[11px] uppercase tracking-widest text-gray-400">
+              <div className="flex items-center gap-3 text-[11px] uppercase tracking-widest text-muted-fg">
                 <div className="h-px flex-1 bg-gray-100 dark:bg-dark-border" />
                 {t('auth.or_password', 'or use your password')}
                 <div className="h-px flex-1 bg-gray-100 dark:bg-dark-border" />
@@ -763,7 +763,7 @@ function Login({ onSignedIn }: { onSignedIn?: () => void }) {
           )}
 
           <div className="text-center">
-            <p className="text-sm text-gray-500 dark:text-dark-muted">
+            <p className="text-sm text-muted-fg dark:text-dark-muted">
               {t('auth.no_account', 'Need an account?')}
               <br />
               <span className="text-xs">

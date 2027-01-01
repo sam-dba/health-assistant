@@ -1,8 +1,8 @@
 # Seed sources — internal implementation notes (program Phase 10A)
 
 Maintainer-facing notes for the seed source lane.
-Public documentation lives in `docs/SEEDING_AND_DEMOS.md` (§4, "The source
-lane") and `docs/API.md` (§`admin/seed-sources`); this file carries the
+Public documentation lives in `docs/dev/seeding-and-demos.md` (§4, "The source
+lane") and `docs/dev/api.md` (§`admin/seed-sources`); this file carries the
 shapes and decisions a contributor (notably the Sources UI) needs.
 
 ## Module map
@@ -78,6 +78,7 @@ Source view (`GET /admin/seed-sources` entries):
   "id": "…", "tenant_id": null, "kind": "default|file|git|registry|bundled",
   "uri": "…", "ref_spec": "v1.2.3", "subpath": "packs/core",
   "priority": 100, "scope": "system|tenant", "enabled": true,
+  "retired": false, "operator_import": false,
   "auth_secret_ref": "github-read",
   "current_version_id": "…", "last_check_at": "…", "last_error": null,
   "created_at": "…", "updated_at": "…",
@@ -123,7 +124,7 @@ per-item outcomes from `seed_import_run_items` (`entity_type`, `seed_key`,
 `action`, `content_hash`, `conflict`).
 
 Errors: every failure is `{"detail": {"code": "<TYPED_CODE>",
-"message": "…"}}` with the codes listed in `docs/API.md`; transport codes
+"message": "…"}}` with the codes listed in `docs/dev/api.md`; transport codes
 map to 409 except `PACK_INVALID` (422), grammar/`INVALID_*` (400) and
 `SOURCE_NOT_FOUND` (404).
 
@@ -155,9 +156,13 @@ both back.
 
 ## Decisions worth remembering
 
-- **Priority coherence (program item 5):** registration pins the manifest
-  to the source row (`SCOPE_MISMATCH`/`PRIORITY_MISMATCH` otherwise); the
-  planner/applier read `source.priority` only. The bundled source pins 0.
+- **Priority coherence (program item 5):** the first pack registered for a
+  source adopts its manifest `priority` onto the source row; later packs are
+  pinned to that value (`SCOPE_MISMATCH`/`PRIORITY_MISMATCH` otherwise). The
+  planner/applier read `source.priority` only. The default source pins 0.
+  `retired` is terminal (distinct from `enabled`): enabling a retired source
+  refuses `SOURCE_RETIRED`; `install-default` only clears it on a successful
+  apply (a preview leaves the source retired).
 - **Content cache:** fetched/uploaded packs persist at
   `HA_UPLOAD_DIR/seed-packs/<source_id>/<digest>.zip` (zip, stored). Plan
   and apply read the cache; a missing entry re-fetches **once** and
@@ -181,7 +186,10 @@ both back.
   priority 0, canonical `app://default/seed-bundle` URI). Sync reads the
   baked bundle (no network) and registers its derived digest as `pending`;
   approve/reject/revoke/disable/retire use the normal lane; upload is
-  refused (`INVALID_KIND`). Boot never creates or applies it.
+  refused (`INVALID_KIND`). Retiring marks `retired` (migration
+  `0054_seed_source_retired`); enabling a retired source refuses
+  `SOURCE_RETIRED` and `install-default` clears the flag. Boot never creates
+  or applies it.
 - **Bundled guards (retired):** the legacy `bundled` kind cannot be created,
   synced, disabled, retired, approved or revoked (`BUNDLED_IMMUTABLE`); no
   boot path uses it.

@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.writeString
 import io.ktor.utils.io.writer
@@ -147,6 +148,24 @@ class BridgeClientTest {
         val resp = c.syncData(SyncPayload(clientVersion = "0.1", sourceSystem = "test"))
         assertEquals(2, calls)
         assertTrue(resp.success)
+        c.close()
+    }
+
+    @Test
+    fun `requestMapping with an empty list sends an explicit empty array`() = runBlocking {
+        val secret = "test-secret-16chars!"
+        var sentBody: String? = null
+        val c = bridge(secret) { req ->
+            assertEquals("POST", req.method.value)
+            sentBody = (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            respond("{\"mappings\":[]}")
+        }
+        val resp = c.requestMapping(emptyList())
+        // `unmapped_metrics` is required; encoding must not drop it as a
+        // defaulted empty list (the handler builds MapRequestPayload(**data)
+        // and 400s on `{}`).
+        assertEquals("""{"unmapped_metrics":[]}""", sentBody)
+        assertTrue(resp.mappings.isEmpty())
         c.close()
     }
 
@@ -326,6 +345,23 @@ class BridgeClientTest {
         assertEquals("bpm", b.unit)
         assertTrue(b.isTelemetry)
         assertEquals("quantity", b.valueType)
+        c.close()
+    }
+
+    @Test
+    fun `getCgmAnalytics builds the query and decodes the payload`() = runBlocking {
+        val secret = "test-secret-16chars!"
+        var capturedUrl: String? = null
+        val payload = """{"schemaVersion":1,"patientId":"p1","unit":"mg/dL","window":{"start":"2026-12-01T00:00:00Z","end":"2026-12-15T00:00:00Z","days":14,"timezone":"Europe/Athens"},"source":{"biomarkerCodes":["2339-0"],"biomarkerSlugs":["glucose"],"readings":0,"skippedReadings":0,"firstReadingAt":null,"lastReadingAt":null},"thresholds":{"veryLow":54.0,"low":70.0,"high":180.0,"veryHigh":250.0,"unit":"mg/dL"},"metrics":null,"agp":{"available":false,"reason":"no_data","minimumDays":5,"minimumCoveragePercent":70.0,"daysWithData":0,"coveragePercent":0.0,"bins":[]},"quality":{"readings":0,"skippedReadings":0,"daysWithData":0,"daysInWindow":14,"coveragePercent":0.0,"firstReadingAt":null,"lastReadingAt":null,"timezone":"Europe/Athens"},"disclaimer":"Informational summary statistics from stored glucose readings, not a diagnosis or treatment recommendation."}"""
+        val c = bridge(secret) { req ->
+            capturedUrl = req.url.toString()
+            respond(payload)
+        }
+        val r = c.getCgmAnalytics(days = 14, timezone = "Europe/Athens")
+        assertEquals(1, r.schemaVersion)
+        assertNull(r.metrics)
+        assertEquals("no_data", r.agp.reason)
+        assertTrue(capturedUrl!!.contains("/analytics/cgm?days=14&timezone=Europe%2FAthens"))
         c.close()
     }
 

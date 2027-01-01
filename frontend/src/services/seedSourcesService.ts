@@ -4,7 +4,7 @@ import api from '../api/axios';
  * The seed source lane client (ADR 0056 — `/admin/seed-sources`).
  *
  * Every failure is a typed detail object `{"code": ..., "message": ...}`
- * (see `docs/API.md` §`admin/seed-sources`); `seedApiError` extracts it for
+ * (see `docs/dev/api.md` §`admin/seed-sources`); `seedApiError` extracts it for
  * the UI's error banners. All calls are server-enforced — this client only
  * shapes payloads and reads views.
  */
@@ -59,6 +59,8 @@ export interface SeedSource {
   priority: number;
   scope: SeedSourceScope;
   enabled: boolean;
+  /** Terminal retired state (distinct from a temporary disable). */
+  retired?: boolean;
   /** SYSTEM_ADMIN-only waiver of the public pack-licence allowlist. */
   operator_import: boolean;
   auth_secret_ref: string | null;

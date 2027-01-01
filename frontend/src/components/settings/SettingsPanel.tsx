@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { RotateCcw, Monitor, Bell, Loader2, Info, AlertCircle } from 'lucide-react';
@@ -38,6 +38,21 @@ const LEVEL_LABEL_KEY: Record<SettingLevel, string> = {
   system: 'settings.level_system',
   tenant: 'settings.level_tenant',
   user: 'settings.level_user',
+};
+
+const SCOPE_BANNER: Record<SettingLevel, { key: string; fallback: string }> = {
+  system: {
+    key: 'settings.scope_banner.system',
+    fallback: 'System Settings — instance-wide configuration',
+  },
+  tenant: {
+    key: 'settings.scope_banner.tenant',
+    fallback: 'Tenant Settings — defaults for everyone in this tenant',
+  },
+  user: {
+    key: 'settings.scope_banner.user',
+    fallback: 'My Settings — your personal preferences',
+  },
 };
 
 /**
@@ -225,9 +240,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const scopeBanner = SCOPE_BANNER[level];
+  const scopeBannerNode = (
+    <div
+      data-testid="settings-scope-banner"
+      role="note"
+      className="flex min-w-0 items-center gap-2 rounded-xl border border-[var(--as-border)] bg-[var(--as-surface)] px-3 py-2 text-xs font-semibold text-muted-fg dark:text-dark-muted"
+    >
+      <span className="min-w-0 break-words">{t(scopeBanner.key, scopeBanner.fallback)}</span>
+    </div>
+  );
+
   if (loading && definitions.length === 0) {
     return (
       <div className="space-y-6">
+        {scopeBannerNode}
         <PageHeader title={title} subtitle={subtitle} icon={icon} />
         <LoadingState variant="section" />
       </div>
@@ -237,14 +264,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   if (error && definitions.length === 0) {
     return (
       <div className="space-y-6">
+        {scopeBannerNode}
         <PageHeader title={title} subtitle={subtitle} icon={icon} />
         <div className="bg-white dark:bg-dark-surface rounded-2xl shadow-xs border border-red-100 dark:border-red-900/30 p-8 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-bold text-gray-900 dark:text-dark-text">
               {t('settings.load_failed', 'Failed to load settings')}
             </p>
-            <p className="text-xs text-gray-500 dark:text-dark-muted mt-1">{error}</p>
+            <p className="text-xs text-muted-fg dark:text-dark-muted mt-1">{error}</p>
             <button
               onClick={() => {
                 setError(null);
@@ -272,6 +300,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="space-y-6">
+      {scopeBannerNode}
       <PageHeader title={title} subtitle={subtitle} icon={icon} />
 
       {level === 'user' &&
@@ -305,7 +334,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 {t(cat.label_key, cat.label_key)}
               </h2>
               {cat.description_key && (
-                <p className="text-xs text-gray-500 dark:text-dark-muted mt-0.5">
+                <p className="text-xs text-muted-fg dark:text-dark-muted mt-0.5">
                   {t(cat.description_key, cat.description_key)}
                 </p>
               )}
@@ -328,7 +357,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         );
       })}
 
-      <p className="text-xs text-gray-400 dark:text-dark-muted px-2 pb-4 flex items-center gap-1.5">
+      <p className="text-xs text-muted-fg dark:text-dark-muted px-2 pb-4 flex items-center gap-1.5">
         <Info className="w-3.5 h-3.5" />
         {t('settings.inheritance_hint', 'Higher levels (System → Tenant → User) set defaults. Explicit values here override what is inherited.')}
       </p>
@@ -356,6 +385,7 @@ const SettingRow: React.FC<SettingRowProps> = ({
   t,
 }) => {
   const isDevice = d.storage === 'device';
+  const labelId = useId();
   const sourceLabel = isDevice
     ? t('settings.source_device', 'This device')
     : overridden
@@ -366,7 +396,10 @@ const SettingRow: React.FC<SettingRowProps> = ({
     <div className="px-6 py-4 flex items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm font-bold text-gray-900 dark:text-dark-text">
+          <span
+            id={labelId}
+            className="text-sm font-bold text-gray-900 dark:text-dark-text"
+          >
             {t(d.label_key, d.label_key)}
           </span>
           <SourceBadge
@@ -375,21 +408,23 @@ const SettingRow: React.FC<SettingRowProps> = ({
             isDevice={isDevice}
           />
         </div>
-        <p className="text-xs text-gray-500 dark:text-dark-muted mt-0.5">
+        <p className="text-xs text-muted-fg dark:text-dark-muted mt-0.5">
           {t(d.description_key, d.description_key)}
         </p>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {busy && <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />}
-        <SettingControl definition={d} value={value} onChange={onChange} />
+        {busy && <Loader2 className="w-4 h-4 text-muted-fg animate-spin" aria-hidden="true" />}
+        <SettingControl definition={d} value={value} onChange={onChange} labelId={labelId} />
         {!isDevice && overridden && (
           <button
+            type="button"
             onClick={() => onChange(null, true)}
             title={t('settings.reset_to_inherited', 'Reset to inherited')}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-dark-text hover:bg-gray-50 dark:hover:bg-dark-border transition-colors"
+            aria-label={t('settings.reset_to_inherited')}
+            className="p-1.5 rounded-lg text-muted-fg hover:text-gray-600 dark:hover:text-dark-text hover:bg-gray-50 dark:hover:bg-dark-border transition-colors"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -399,10 +434,10 @@ const SettingRow: React.FC<SettingRowProps> = ({
 
 const SourceBadge: React.FC<{ label: string; overridden: boolean; isDevice: boolean }> = ({ label, overridden, isDevice }) => {
   const cls = isDevice
-    ? 'bg-purple-50 text-purple-600 border-purple-100 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-900/30'
+    ? 'bg-purple-50 text-purple-700 border-purple-100 dark:bg-purple-900/20 dark:text-purple-300 dark:border-purple-900/30'
     : overridden
-      ? 'bg-blue-50 text-blue-600 border-blue-100 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-900/30'
-      : 'bg-gray-50 text-gray-500 border-gray-100 dark:bg-dark-bg dark:text-dark-muted dark:border-dark-border';
+      ? 'bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-900/30'
+      : 'bg-gray-50 text-muted-fg border-gray-100 dark:bg-dark-bg dark:text-dark-muted dark:border-dark-border';
   return (
     <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-widest ${cls}`}>
       {isDevice && <Monitor className="w-2.5 h-2.5" />}
@@ -415,9 +450,10 @@ interface SettingControlProps {
   definition: SettingDefinition;
   value: any;
   onChange: (value: any, reset?: boolean) => void;
+  labelId: string;
 }
 
-const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, onChange }) => {
+const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, onChange, labelId }) => {
   const { t, i18n } = useTranslation();
   const uiLocale = i18n.resolvedLanguage ?? i18n.language;
   const base = 'px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors';
@@ -426,10 +462,12 @@ const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, o
     const on = !!value;
     return (
       <button
+        type="button"
         onClick={() => onChange(!on)}
         className={`w-12 h-7 rounded-full relative transition-colors shrink-0 ${on ? 'bg-blue-600' : 'bg-gray-300 dark:bg-dark-border'}`}
         role="switch"
         aria-checked={on}
+        aria-labelledby={labelId}
       >
         <span className={`absolute top-1 w-5 h-5 bg-white rounded-full shadow-sm transition-all ${on ? 'left-6' : 'left-1'}`} />
       </button>
@@ -445,6 +483,7 @@ const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, o
         min={d.min ?? undefined}
         max={d.max ?? undefined}
         value={value ?? ''}
+        aria-labelledby={labelId}
         onChange={(e) => {
           const raw = e.target.value;
           onChange(raw === '' ? null : d.type === 'integer' ? parseInt(raw, 10) : parseFloat(raw));
@@ -458,6 +497,7 @@ const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, o
     return (
       <select
         value={value ?? ''}
+        aria-labelledby={labelId}
         onChange={(e) => onChange(e.target.value)}
         className={`${base} bg-white dark:bg-dark-bg border-gray-200 dark:border-dark-border text-gray-900 dark:text-dark-text min-w-[140px]`}
       >
@@ -476,6 +516,7 @@ const SettingControl: React.FC<SettingControlProps> = ({ definition: d, value, o
     <input
       type="text"
       value={value ?? ''}
+      aria-labelledby={labelId}
       onChange={(e) => onChange(e.target.value)}
       className={`${base} w-48 bg-white dark:bg-dark-bg border-gray-200 dark:border-dark-border text-gray-900 dark:text-dark-text`}
     />

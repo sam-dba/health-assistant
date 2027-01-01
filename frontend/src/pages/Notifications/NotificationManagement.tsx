@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -29,16 +30,17 @@ import { NotificationRules } from '../../components/notifications/NotificationRu
 import { AdminNotificationCenter } from '../../components/notifications/AdminNotificationCenter';
 import { NotificationItem } from '../../components/notifications/NotificationItem';
 import { NotificationDetailModal } from '../../components/notifications/NotificationDetailModal';
-import { NotificationSettings } from '../../components/notifications/NotificationSettings';
 import { BulkActionBar } from '../../components/notifications/BulkActionBar';
 import { useAuthStore } from '../../store/slices/authSlice';
+import { useUIStore } from '../../store/slices/uiSlice';
 
-type Tab = 'inbox' | 'all' | 'rules' | 'triggers' | 'admin' | 'settings';
+type Tab = 'inbox' | 'all' | 'rules' | 'triggers' | 'admin';
 
-const VALID_TABS: Tab[] = ['inbox', 'all', 'rules', 'triggers', 'admin', 'settings'];
+const VALID_TABS: Tab[] = ['inbox', 'all', 'rules', 'triggers', 'admin'];
 
 export default function NotificationManagement() {
   const { t, i18n } = useTranslation();
+  const showConfirmation = useUIStore((s) => s.showConfirmation);
   const dateLocale = dateLocaleFor(i18n.language);
   const navigate = useNavigate();
   const { tab: tabParam } = useParams<{ tab?: string }>();
@@ -96,11 +98,14 @@ export default function NotificationManagement() {
   }, [activeTab, statusFilter, categoryFilter, sourceFilter]);
 
   const loadTriggers = useCallback(async () => {
+    setLoading(true);
     try {
       const fetched = await notificationService.getTriggers().catch(() => []);
       setTriggers(Array.isArray(fetched) ? fetched : []);
     } catch {
       setTriggers([]);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -211,15 +216,15 @@ export default function NotificationManagement() {
     try {
       const { nativeNotificationService } = await import('../../services/nativeNotificationService');
       if (window.Notification && window.Notification.permission === 'denied') {
-        alert(t('notifications.permission_denied'));
+        toast.error(t('notifications.permission_denied'));
         return;
       }
       const sub = await nativeNotificationService.subscribeToPush();
       if (sub) setPushStatus('Subscribed');
       else
-        alert(t('notifications.push_enable_failed'));
+        toast.error(t('notifications.push_enable_failed'));
     } catch (error: any) {
-      alert(
+      toast.error(
         t('notifications.push_init_failed', {
           error: error.message || t('notifications.unknown_error'),
         })
@@ -231,17 +236,24 @@ export default function NotificationManagement() {
     try {
       await notificationService.testTrigger(id);
     } catch {
-      alert(t('notifications.toast_test_failed'));
+      toast.error(t('notifications.toast_test_failed'));
     }
   };
   const handleDeleteTrigger = async (id: string) => {
-    if (!confirm('Delete this reminder trigger?')) return;
-    try {
-      await notificationService.deleteTrigger(id);
-      setTriggers((prev) => prev.filter((t) => t.id !== id));
-    } catch {
-      alert(t('notifications.toast_delete_failed'));
-    }
+    showConfirmation({
+      title: t('common.delete'),
+      message: t('notifications.triggers_delete_confirm'),
+      confirmLabel: t('common.delete'),
+      confirmVariant: 'danger',
+      onConfirm: async () => {
+        try {
+          await notificationService.deleteTrigger(id);
+          setTriggers((prev) => prev.filter((item) => item.id !== id));
+        } catch {
+          toast.error(t('notifications.toast_delete_failed'));
+        }
+      },
+    });
   };
 
   const user = useAuthStore((s) => s.user);
@@ -252,7 +264,6 @@ export default function NotificationManagement() {
     { id: 'all', label: t('notifications.all', { defaultValue: 'All' }) },
     { id: 'rules', label: t('notifications.rules_tab', { defaultValue: 'Biomarker Rules' }) },
     { id: 'triggers', label: t('notifications.triggers', { defaultValue: 'Reminders' }) },
-    { id: 'settings', label: t('notifications.settings_tab', { defaultValue: 'Settings' }) },
     ...(isAdmin ? [{ id: 'admin' as Tab, label: t('notifications.admin_tab', { defaultValue: 'Admin' }) }] : []),
   ];
 
@@ -279,7 +290,18 @@ export default function NotificationManagement() {
               }`}
             >
               <Smartphone className="w-3 h-3 mr-1" />
-              {t('notifications.push_label')} {pushStatus}
+              {t('notifications.push_label')}{' '}
+              {pushStatus === 'Not Supported'
+                ? t('notifications.push_status.not_supported')
+                : pushStatus === 'Not Registered'
+                  ? t('notifications.push_status.not_registered')
+                  : pushStatus === 'Subscribed'
+                    ? t('notifications.push_status.subscribed')
+                    : pushStatus === 'Not Subscribed'
+                      ? t('notifications.push_status.not_subscribed')
+                      : pushStatus === 'Error'
+                        ? t('notifications.push_status.error')
+                        : t('notifications.push_status.checking')}
             </span>
           </div>
         }
@@ -287,12 +309,12 @@ export default function NotificationManagement() {
         showBackButton={true}
       />
 
-      {activeTab !== 'settings' && (
+      {
       <StickyToolbar
         actions={
           <>
             <button
-              onClick={() => navigate('/notifications/settings')}
+              onClick={() => navigate('/settings/notifications')}
               className="flex items-center px-3 py-2 border rounded-lg text-xs font-bold transition-colors bg-white dark:bg-dark-surface text-gray-600 dark:text-dark-muted border-gray-200 dark:border-dark-border hover:text-blue-600 dark:hover:text-blue-400 shadow-xs"
             >
               <Settings className="w-3.5 h-3.5 mr-1.5" />
@@ -312,25 +334,30 @@ export default function NotificationManagement() {
                   : t('notifications.enable_push')}
             </button>
             <button
+              type="button"
               onClick={() => {
                 setLoading(true);
                 if (activeTab === 'triggers') loadTriggers();
                 else loadInbox();
               }}
+              aria-label={t('common.refresh')}
+              title={t('common.refresh')}
               className="p-2 bg-white dark:bg-dark-surface border border-gray-200 dark:border-dark-border rounded-lg text-gray-500 hover:text-blue-600 transition-colors shadow-xs"
             >
-              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
           </>
         }
       />
-      )}
+      }
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 p-1 bg-gray-100 dark:bg-dark-border rounded-xl w-fit">
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              aria-current={activeTab === tab.id ? 'page' : undefined}
               onClick={() => setTab(tab.id)}
               className={`px-4 py-2 text-sm font-bold rounded-lg transition-all flex items-center gap-2 ${
                 activeTab === tab.id
@@ -340,7 +367,7 @@ export default function NotificationManagement() {
             >
               {tab.label}
               {tab.count !== undefined && tab.count > 0 && (
-                <span className="inline-flex items-center justify-center bg-red-500 text-white rounded-full text-[10px] w-4 h-4">
+                <span className="inline-flex items-center justify-center bg-red-600 text-white rounded-full text-[10px] w-4 h-4">
                   {tab.count > 9 ? '9+' : tab.count}
                 </span>
               )}
@@ -352,6 +379,7 @@ export default function NotificationManagement() {
           <div className="flex items-center gap-2 flex-wrap">
             <select
               value={sourceFilter}
+              aria-label={t('common.source')}
               onChange={(e) => setSourceFilter(e.target.value)}
               className="text-xs border border-gray-200 dark:border-dark-border rounded-lg px-2 py-1.5 bg-white dark:bg-dark-surface text-gray-700 dark:text-dark-text"
             >
@@ -365,6 +393,7 @@ export default function NotificationManagement() {
             </select>
             <select
               value={categoryFilter}
+              aria-label={t('common.category')}
               onChange={(e) => setCategoryFilter(e.target.value as NotificationCategory | '')}
               className="text-xs border border-gray-200 dark:border-dark-border rounded-lg px-2 py-1.5 bg-white dark:bg-dark-surface text-gray-700 dark:text-dark-text"
             >
@@ -380,6 +409,7 @@ export default function NotificationManagement() {
             {activeTab === 'all' && (
               <select
                 value={statusFilter}
+                aria-label={t('common.status')}
                 onChange={(e) => setStatusFilter(e.target.value as RecipientStatus | '')}
                 className="text-xs border border-gray-200 dark:border-dark-border rounded-lg px-2 py-1.5 bg-white dark:bg-dark-surface text-gray-700 dark:text-dark-text"
               >
@@ -392,6 +422,8 @@ export default function NotificationManagement() {
             {items.length > 0 && (
               <>
                 <button
+                  type="button"
+                  aria-pressed={selectMode}
                   onClick={toggleSelectMode}
                   className={`flex items-center text-xs font-bold px-2 py-1.5 rounded-lg transition-colors ${
                     selectMode
@@ -434,11 +466,10 @@ export default function NotificationManagement() {
           loading={loading}
           onTest={handleTestTrigger}
           onDelete={handleDeleteTrigger}
+          onCreate={() => navigate('/medications')}
         />
       ) : activeTab === 'rules' ? (
         <NotificationRules />
-      ) : activeTab === 'settings' ? (
-        <NotificationSettings />
       ) : activeTab === 'admin' ? (
         <AdminNotificationCenter />
       ) : (
@@ -525,7 +556,7 @@ function InboxList({
     return (
       <div className="py-20 text-center bg-white dark:bg-dark-surface rounded-2xl border-2 border-dashed border-gray-100 dark:border-dark-border">
         <InboxIcon className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-        <p className="text-gray-400">{t('notifications.empty')}</p>
+        <p className="text-gray-500 dark:text-dark-muted">{t('notifications.empty')}</p>
       </div>
     );
   }
@@ -555,11 +586,13 @@ function TriggersTab({
   loading,
   onTest,
   onDelete,
+  onCreate,
 }: {
   triggers: NotificationTrigger[];
   loading: boolean;
   onTest: (id: string) => void;
   onDelete: (id: string) => void;
+  onCreate: () => void;
 }) {
   const { t } = useTranslation();
   if (loading && triggers.length === 0) {
@@ -574,12 +607,33 @@ function TriggersTab({
     return (
       <div className="py-20 text-center bg-white dark:bg-dark-surface rounded-2xl border-2 border-dashed border-gray-100 dark:border-dark-border">
         <Clock className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-        <p className="text-gray-400">{t('notifications.triggers_empty')}</p>
+        <p className="text-gray-400 mb-2">{t('notifications.triggers_empty')}</p>
+        <p className="text-xs text-gray-400 mb-4 max-w-md mx-auto">{t('notifications.triggers_create_hint')}</p>
+        <button
+          type="button"
+          onClick={onCreate}
+          className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors"
+        >
+          <Bell className="w-4 h-4 mr-1.5" />
+          {t('notifications.triggers_create')}
+        </button>
       </div>
     );
   }
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-gray-500 dark:text-dark-muted">{t('notifications.triggers_create_hint')}</p>
+        <button
+          type="button"
+          onClick={onCreate}
+          className="inline-flex items-center px-3 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-colors"
+        >
+          <Bell className="w-3.5 h-3.5 mr-1.5" />
+          {t('notifications.triggers_create')}
+        </button>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {triggers.map((trig) => (
         <div
           key={trig.id}
@@ -597,21 +651,26 @@ function TriggersTab({
             </div>
             <div className="flex items-center space-x-1">
               <button
+                type="button"
                 onClick={() => onTest(trig.id)}
                 title={t('notifications.test_now')}
+                aria-label={t('notifications.test_now')}
                 className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-lg transition-colors"
               >
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
+                type="button"
                 onClick={() => onDelete(trig.id)}
+                aria-label={t('common.delete')}
+                title={t('common.delete')}
                 className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
-          <h3 className="font-bold text-gray-900 dark:text-dark-text mb-1">{trig.title}</h3>
+          <h2 className="font-bold text-gray-900 dark:text-dark-text mb-1">{trig.title}</h2>
           <p className="text-xs text-gray-500 dark:text-dark-muted mb-4 line-clamp-2">{trig.body}</p>
           <div className="space-y-2 pt-4 border-t border-gray-50 dark:border-dark-border">
             <div className="flex items-center justify-between text-[11px]">
@@ -634,6 +693,7 @@ function TriggersTab({
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }

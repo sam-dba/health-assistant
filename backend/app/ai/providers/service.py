@@ -5,6 +5,7 @@ from uuid import UUID
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -12,9 +13,14 @@ from app.ai import chat_models
 from app.ai.call_audit import attach_call_audit, context_for_task
 from app.ai.providers.enums import ProviderType, TaskType
 from app.ai.providers.registry import ensure_wired_provider_type, get_llm_builder
-from app.ai.providers.resolution import resolve_task
+from app.ai.providers.resolution import provider_visible_at_scope, resolve_task
 from app.ai.providers.task_defs import ensure_task_def, task_def_id
-from app.ai.providers.task_registry import get_task_def
+from app.ai.providers.task_registry import (
+    TaskPhiClass,
+    get_task_def,
+    task_scope_allows,
+    validate_task_scope_allowed,
+)
 from app.ai.providers.workflows import build_workflows
 from app.ai.schemas.config import (
     AIConfigSummary,
@@ -30,6 +36,7 @@ from app.ai.schemas.config import (
     TaskTypeAssignment,
 )
 from app.core.config import settings
+from app.core.errors import ConflictError, ValidationError
 from app.models.ai_provider_model import (
     AIModel,
     AIProviderModel,
@@ -38,8 +45,140 @@ from app.models.ai_provider_model import (
 )
 from app.models.system_setting import SystemSetting
 from app.models.tenant_model import TenantModel
+from app.services.audit.audit_service import OUTCOME_OK, log_audit_action
 
 logger = logging.getLogger(__name__)
+
+
+class PHIProviderNotAllowedError(ValueError):
+    """D17 provider gate: a PHI-class task has no PHI-approved assignment.
+
+    Raised by :meth:`AIProviderService.get_llm` (chat and every extraction
+    task whose registry ``phi_class`` is ``PHI``) when the resolved
+    assignment — or the environment fallback — was not explicitly opted in
+    with ``phi_allowed``. It is a ``ValueError`` so the streaming guard path
+    already surfaces it as a typed ``guard`` failure.
+    """
+
+    code = "phi-excluded"
+
+
+class AssignmentReferenceError(ValueError):
+    """A task assignment references a provider/model unusable at its scope.
+
+    Typed client-facing rejection (HTTP 422) for a missing/inactive provider or
+    model, a model that belongs to another provider, or a provider/model owned
+    by another tenant, another user, or a more narrow scope than the assignment.
+    The message never includes key material or upstream details.
+    """
+
+    code = "assignment_reference_invalid"
+
+
+async def validate_assignment_references(
+    db: AsyncSession,
+    *,
+    scope: Any,
+    tenant_id: Any,
+    user_id: Any,
+    provider_id: Any,
+    model_id: Any,
+    fallback_provider_id: Any,
+    fallback_model_id: Any,
+) -> None:
+    """Reject task-assignment provider/model references outside their scope.
+
+    Both the primary and fallback pairs are checked. A model must exist, be
+    active and belong to the referenced (or owning) provider; the provider must
+    exist, be active and be visible at the assignment's configuration layer
+    (SYSTEM assignment -> SYSTEM provider; TENANT -> SYSTEM or own-tenant;
+    USER -> SYSTEM or the same user's personal row).
+    """
+
+    async def check_pair(
+        *,
+        label: str,
+        pair_provider_id: Any,
+        pair_model_id: Any,
+    ) -> None:
+        provider: AIProviderModel | None = None
+        model: AIModel | None = None
+        if pair_model_id is not None:
+            model = (
+                (await db.execute(select(AIModel).where(AIModel.id == pair_model_id)))
+                .scalars()
+                .first()
+            )
+            if model is None or model.is_active is False:
+                raise AssignmentReferenceError(
+                    f"The {label} model reference is not available at this assignment's scope."
+                )
+            if pair_provider_id is not None and str(model.provider_id) != str(pair_provider_id):
+                raise AssignmentReferenceError(
+                    f"The {label} model does not belong to the referenced provider."
+                )
+            provider = (
+                (
+                    await db.execute(
+                        select(AIProviderModel).where(AIProviderModel.id == model.provider_id)
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if provider is None or provider.is_active is False:
+                raise AssignmentReferenceError(
+                    f"The {label} provider reference is not available at this assignment's scope."
+                )
+        elif pair_provider_id is not None:
+            provider = (
+                (
+                    await db.execute(
+                        select(AIProviderModel).where(AIProviderModel.id == pair_provider_id)
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if provider is None or provider.is_active is False:
+                raise AssignmentReferenceError(
+                    f"The {label} provider reference is not available at this assignment's scope."
+                )
+        if provider is not None and not provider_visible_at_scope(
+            provider, scope=scope, tenant_id=tenant_id, user_id=user_id
+        ):
+            raise AssignmentReferenceError(
+                f"The {label} provider reference is not available at this assignment's scope."
+            )
+
+    await check_pair(
+        label="primary",
+        pair_provider_id=provider_id,
+        pair_model_id=model_id,
+    )
+    await check_pair(
+        label="fallback",
+        pair_provider_id=fallback_provider_id,
+        pair_model_id=fallback_model_id,
+    )
+
+
+_SECRET_QUERY_KEYS = frozenset(
+    {
+        "api_key",
+        "apikey",
+        "key",
+        "token",
+        "access_token",
+        "refresh_token",
+        "password",
+        "secret",
+        "client_secret",
+        "authorization",
+        "sig",
+        "signature",
+    }
+)
 
 
 def guard_api_base(api_base: str, *, allow_private: bool = False) -> None:
@@ -54,13 +193,36 @@ def guard_api_base(api_base: str, *, allow_private: bool = False) -> None:
     (``INTEGRATION_ALLOWED_HOSTS`` / ``INTEGRATION_BLOCK_PRIVATE_RANGES``)
     and ``DEBUG`` keep working too.
 
+    Plan 88b §4.5: a base URL is also a secret path. ``user:pass@`` userinfo
+    and credential-bearing query parameters (``?api_key=…``, ``?token=…``,
+    ``?sig=…`` &c.) are refused — ``display_fields`` must never be able to
+    make a credential-bearing URL look safe.
+
     Raises ``ValueError`` with a client-facing message on violation.
     """
+    from urllib.parse import parse_qsl, urlsplit
+
     from app.extensions import polite_http
     from app.extensions.runtime.http import net_guard_config
 
     if not api_base:
         return
+
+    try:
+        parsed = urlsplit(api_base)
+    except ValueError as exc:
+        raise ValueError("api_base must be a valid URL.") from exc
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("api_base must not embed userinfo (user:password@host).")
+    for key, _value in parse_qsl(parsed.query, keep_blank_values=True):
+        normalized = key.strip().lower().replace("-", "_")
+        if (
+            normalized in _SECRET_QUERY_KEYS
+            or "secret" in normalized
+            or "token" in normalized
+            or "api_key" in normalized
+        ):
+            raise ValueError("api_base must not carry credentials or secrets in its query string.")
     try:
         polite_http.check_url(
             api_base,
@@ -85,11 +247,162 @@ def _model_reasoning_effort(model: AIModel | None) -> str | None:
     return str(value) if value else None
 
 
-class AIProviderService:
-    """Service for managing AI providers, models and task assignments"""
+def _provider_snapshot(provider: AIProviderModel | None) -> dict[str, Any] | None:
+    """Audit-safe provider view: presence, never key material (plan 88b §4.5)."""
+    if provider is None:
+        return None
+    scope = provider.scope.value if isinstance(provider.scope, AIScope) else provider.scope
+    return {
+        "name": provider.name,
+        "scope": scope,
+        "provider_type": provider.provider_type,
+        "api_base": provider.api_base,
+        "preset_key": provider.preset_key,
+        "is_active": provider.is_active,
+        "is_local": provider.is_local,
+        "has_api_key": bool(provider.api_key),
+        "tenant_id": str(provider.tenant_id) if provider.tenant_id else None,
+        "user_id": str(provider.user_id) if provider.user_id else None,
+    }
 
-    def __init__(self, db: AsyncSession):
+
+def _model_snapshot(model: AIModel | None) -> dict[str, Any] | None:
+    if model is None:
+        return None
+    return {
+        "provider_id": str(model.provider_id),
+        "name": model.name,
+        "model_name": model.model_name,
+        "capabilities": model.get_capabilities(),
+        "is_active": model.is_active,
+        "max_tokens": model.max_tokens,
+        "temperature": model.temperature,
+    }
+
+
+def _assignment_allowed(assignment: AITaskAssignment) -> bool:
+    """True when the row's task policy permits its configuration scope."""
+    definition = get_task_def(assignment.task_type)
+    return definition is not None and task_scope_allows(definition, assignment.scope)
+
+
+def _assignment_snapshot(assignment: AITaskAssignment | None) -> dict[str, Any] | None:
+    if assignment is None:
+        return None
+    scope = assignment.scope.value if isinstance(assignment.scope, AIScope) else assignment.scope
+    task_def = assignment.__dict__.get("task_def")
+    return {
+        "task_type": task_def.code if task_def is not None else str(assignment.task_type_id),
+        "scope": scope,
+        "provider_id": str(assignment.provider_id) if assignment.provider_id else None,
+        "model_id": str(assignment.model_id) if assignment.model_id else None,
+        "fallback_provider_id": (
+            str(assignment.fallback_provider_id) if assignment.fallback_provider_id else None
+        ),
+        "fallback_model_id": (
+            str(assignment.fallback_model_id) if assignment.fallback_model_id else None
+        ),
+        "phi_allowed": assignment.phi_allowed,
+        "revoked_at": assignment.revoked_at.isoformat() if assignment.revoked_at else None,
+    }
+
+
+async def _provider_name_conflict(
+    db: AsyncSession,
+    *,
+    scope: Any,
+    tenant_id: Any,
+    user_id: Any,
+    name: str,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """True when another provider in the same scope already carries ``name``."""
+    stmt = select(AIProviderModel.id).where(
+        AIProviderModel.scope == scope,
+        func.lower(func.trim(AIProviderModel.name)) == name.strip().lower(),
+    )
+    if tenant_id is None:
+        stmt = stmt.where(AIProviderModel.tenant_id.is_(None))
+    else:
+        stmt = stmt.where(AIProviderModel.tenant_id == tenant_id)
+    if user_id is None:
+        stmt = stmt.where(AIProviderModel.user_id.is_(None))
+    else:
+        stmt = stmt.where(AIProviderModel.user_id == user_id)
+    if exclude_id is not None:
+        stmt = stmt.where(AIProviderModel.id != exclude_id)
+    return (await db.execute(stmt.limit(1))).scalars().first() is not None
+
+
+async def _model_name_conflict(
+    db: AsyncSession,
+    *,
+    provider_id: UUID,
+    name: str | None = None,
+    model_name: str | None = None,
+    exclude_id: UUID | None = None,
+) -> ConflictError | None:
+    """Return the conflict error when the provider already holds the model."""
+    checks = []
+    if model_name is not None:
+        checks.append(func.lower(func.trim(AIModel.model_name)) == model_name.strip().lower())
+    if name is not None:
+        checks.append(func.lower(func.trim(AIModel.name)) == name.strip().lower())
+    if not checks:
+        return None
+    stmt = select(AIModel).where(AIModel.provider_id == provider_id, or_(*checks))
+    if exclude_id is not None:
+        stmt = stmt.where(AIModel.id != exclude_id)
+    existing = (await db.execute(stmt.limit(1))).scalars().first()
+    if existing is None:
+        return None
+    if model_name is not None and existing.model_name.strip().lower() == model_name.strip().lower():
+        return ConflictError(
+            f"A model with id '{model_name.strip()}' already exists on this provider."
+        )
+    return ConflictError(f"A model named '{(name or '').strip()}' already exists on this provider.")
+
+
+class AIProviderService:
+    """Service for managing AI providers, models and task assignments.
+
+    ``actor`` (the requesting :class:`TokenData`) turns the mutation methods
+    into required, same-transaction admin audit writers: the audit row is
+    appended on ``self.db`` before the commit, so a failed write rolls the
+    configuration change back (plan 88b task 5). Read paths and internal
+    (worker) callers construct the service without an actor.
+    """
+
+    def __init__(self, db: AsyncSession, *, actor: Any = None):
         self.db = db
+        self.actor = actor
+
+    async def _audit(
+        self,
+        action: str,
+        resource_type: str,
+        resource_id: Any = None,
+        *,
+        tenant_id: Any = None,
+        old_value: dict[str, Any] | None = None,  # gate-allow: *, audit diff
+        new_value: dict[str, Any] | None = None,
+        outcome: str = OUTCOME_OK,
+    ) -> None:
+        """Append the required admin row on the caller's transaction."""
+        if self.actor is None:
+            return
+        await log_audit_action(
+            required=True,
+            session=self.db,
+            tenant_id=tenant_id,
+            user_id=getattr(self.actor, "user_id", None),
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            outcome=outcome,
+            old_value=old_value,  # gate-allow: *, audit diff
+            new_value=new_value,
+        )
 
     # Providers
     async def get_provider(self, provider_id: UUID) -> AIProviderModel | None:
@@ -146,12 +459,40 @@ class AIProviderService:
         guard_api_base(provider_data.api_base or "", allow_private=provider_data.is_local)
         from app.core.encryption import encrypt_secret
 
+        name = provider_data.name.strip()
+        if not name:
+            raise ValidationError("Provider name is required")
         payload = provider_data.model_dump()
+        payload["name"] = name
+        if await _provider_name_conflict(
+            self.db,
+            scope=provider_data.scope,
+            tenant_id=provider_data.tenant_id,
+            user_id=provider_data.user_id,
+            name=name,
+        ):
+            raise ConflictError(f"A provider named '{name}' already exists.")
         if payload.get("api_key"):
             payload["api_key"] = encrypt_secret(payload["api_key"])
         provider = AIProviderModel(**payload)
         self.db.add(provider)
-        await self.db.commit()
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(f"A provider named '{name}' already exists.") from exc
+        await self._audit(
+            "ai.provider.create",
+            "ai_provider",
+            provider.id,
+            tenant_id=provider.tenant_id,
+            new_value=_provider_snapshot(provider),
+        )
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(f"A provider named '{name}' already exists.") from exc
         await self.db.refresh(provider)
         return provider
 
@@ -173,6 +514,22 @@ class AIProviderService:
         from app.core.encryption import encrypt_secret, looks_masked
 
         update_dict = provider_data.model_dump(exclude_unset=True)
+
+        if "name" in update_dict and update_dict["name"] is not None:
+            name = str(update_dict["name"]).strip()
+            if not name:
+                raise ValidationError("Provider name is required")
+            update_dict["name"] = name
+            existing = await self.get_provider(provider_id)
+            if existing is not None and await _provider_name_conflict(
+                self.db,
+                scope=existing.scope,
+                tenant_id=existing.tenant_id,
+                user_id=existing.user_id,
+                name=name,
+                exclude_id=existing.id,
+            ):
+                raise ConflictError(f"A provider named '{name}' already exists.")
 
         if "provider_type" in update_dict:
             ensure_wired_provider_type(update_dict["provider_type"])
@@ -199,15 +556,41 @@ class AIProviderService:
         if not update_dict:
             return await self.get_provider(provider_id)
 
+        before = await self.get_provider(provider_id)
+        before_snapshot = _provider_snapshot(before)
+        before_tenant = before.tenant_id if before else None
         await self.db.execute(
             update(AIProviderModel).where(AIProviderModel.id == provider_id).values(**update_dict)
         )
-        await self.db.commit()
+        after = await self.get_provider(provider_id)
+        await self._audit(
+            "ai.provider.update",
+            "ai_provider",
+            provider_id,
+            tenant_id=after.tenant_id if after else before_tenant,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
+            new_value=_provider_snapshot(after),
+        )
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError("A provider with that name already exists.") from exc
         return await self.get_provider(provider_id)
 
     async def delete_provider(self, provider_id: UUID) -> bool:
         """Delete a provider"""
+        before = await self.get_provider(provider_id)
+        before_snapshot = _provider_snapshot(before)
+        before_tenant = before.tenant_id if before else None
         await self.db.execute(delete(AIProviderModel).where(AIProviderModel.id == provider_id))
+        await self._audit(
+            "ai.provider.delete",
+            "ai_provider",
+            provider_id,
+            tenant_id=before_tenant,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
+        )
         await self.db.commit()
         return True
 
@@ -280,9 +663,45 @@ class AIProviderService:
             raise NotFoundError("Provider not found")
         ensure_wired_provider_type(provider.provider_type)
 
-        model = AIModel(**model_data.model_dump())
+        payload = model_data.model_dump()
+        name = str(payload.get("name") or "").strip()
+        model_name = str(payload.get("model_name") or "").strip()
+        if not name or not model_name:
+            raise ValidationError("Model name and model id are required")
+        payload["name"] = name
+        payload["model_name"] = model_name
+        conflict = await _model_name_conflict(
+            self.db,
+            provider_id=provider.id,
+            name=name,
+            model_name=model_name,
+        )
+        if conflict is not None:
+            raise conflict
+
+        model = AIModel(**payload)
         self.db.add(model)
-        await self.db.commit()
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(
+                f"A model with id '{model_name}' already exists on this provider."
+            ) from exc
+        await self._audit(
+            "ai.model.create",
+            "ai_model",
+            model.id,
+            tenant_id=provider.tenant_id,
+            new_value=_model_snapshot(model),
+        )
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(
+                f"A model with id '{model_name}' already exists on this provider."
+            ) from exc
         await self.db.refresh(model)
         return model
 
@@ -292,19 +711,62 @@ class AIProviderService:
         if not update_dict:
             return await self.get_model(model_id)
 
-        model = await self.get_model(model_id)
-        if model is not None:
-            provider = await self.get_provider(model.provider_id)
+        before = await self.get_model(model_id)
+        provider = None
+        if before is not None:
+            provider = await self.get_provider(before.provider_id)
             if provider is not None:
                 ensure_wired_provider_type(provider.provider_type)
+            for key in ("name", "model_name"):
+                if key in update_dict and update_dict[key] is not None:
+                    value = str(update_dict[key]).strip()
+                    if not value:
+                        raise ValidationError("Model name and model id are required")
+                    update_dict[key] = value
+            candidate_name = update_dict.get("name")
+            candidate_model_name = update_dict.get("model_name")
+            if candidate_name is not None or candidate_model_name is not None:
+                conflict = await _model_name_conflict(
+                    self.db,
+                    provider_id=before.provider_id,
+                    name=candidate_name,
+                    model_name=candidate_model_name,
+                    exclude_id=before.id,
+                )
+                if conflict is not None:
+                    raise conflict
 
+        before_snapshot = _model_snapshot(before)
         await self.db.execute(update(AIModel).where(AIModel.id == model_id).values(**update_dict))
-        await self.db.commit()
+        after = await self.get_model(model_id)
+        await self._audit(
+            "ai.model.update",
+            "ai_model",
+            model_id,
+            tenant_id=provider.tenant_id if provider else None,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
+            new_value=_model_snapshot(after),
+        )
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError("A model with that name already exists on this provider.") from exc
         return await self.get_model(model_id)
 
     async def delete_model(self, model_id: UUID) -> bool:
         """Delete a model"""
+        before = await self.get_model(model_id)
+        provider = await self.get_provider(before.provider_id) if before else None
+        before_snapshot = _model_snapshot(before)
         await self.db.execute(delete(AIModel).where(AIModel.id == model_id))
+        await self._audit(
+            "ai.model.delete",
+            "ai_model",
+            model_id,
+            tenant_id=provider.tenant_id if provider else None,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
+        )
         await self.db.commit()
         return True
 
@@ -312,7 +774,9 @@ class AIProviderService:
     async def get_task_assignment(self, assignment_id: UUID) -> AITaskAssignment | None:
         """Get a specific task assignment"""
         result = await self.db.execute(
-            select(AITaskAssignment).where(AITaskAssignment.id == assignment_id)
+            select(AITaskAssignment)
+            .where(AITaskAssignment.id == assignment_id)
+            .options(selectinload(AITaskAssignment.task_def))
         )
         return result.scalars().first()
 
@@ -365,7 +829,7 @@ class AIProviderService:
 
         query = query.order_by(AITaskAssignment.created_at, AITaskAssignment.id)
         result = await self.db.execute(query)
-        return list(result.scalars().unique().all())
+        return [row for row in result.scalars().unique().all() if _assignment_allowed(row)]
 
     async def create_task_assignment(
         self, assignment_data: AITaskAssignmentCreate
@@ -374,6 +838,17 @@ class AIProviderService:
         definition = get_task_def(assignment_data.task_type)
         if definition is None:
             raise ValueError(f"unknown task type '{assignment_data.task_type}'")
+        validate_task_scope_allowed(definition.id, assignment_data.scope)
+        await validate_assignment_references(
+            self.db,
+            scope=assignment_data.scope,
+            tenant_id=assignment_data.tenant_id,
+            user_id=assignment_data.user_id,
+            provider_id=assignment_data.provider_id,
+            model_id=assignment_data.model_id,
+            fallback_provider_id=assignment_data.fallback_provider_id,
+            fallback_model_id=assignment_data.fallback_model_id,
+        )
         await ensure_task_def(self.db, definition.id)
         payload = assignment_data.model_dump()
         payload.pop("task_type", None)
@@ -383,6 +858,14 @@ class AIProviderService:
             revoked_at=None,
         )
         self.db.add(assignment)
+        await self.db.flush()
+        await self._audit(
+            "ai.task.update",
+            "ai_task_assignment",
+            assignment.id,
+            tenant_id=assignment.tenant_id,
+            new_value=_assignment_snapshot(assignment),
+        )
         await self.db.commit()
         await self.db.refresh(assignment)
         return assignment
@@ -395,20 +878,59 @@ class AIProviderService:
         if not update_dict:
             return await self.get_task_assignment(assignment_id)
 
+        before = await self.get_task_assignment(assignment_id)
+        if before is not None and before.task_type:
+            validate_task_scope_allowed(before.task_type, before.scope)
+        reference_fields = {"provider_id", "model_id", "fallback_provider_id", "fallback_model_id"}
+        if before is not None and reference_fields.intersection(update_dict):
+            effective = {
+                field: (update_dict[field] if field in update_dict else getattr(before, field))
+                for field in reference_fields
+            }
+            await validate_assignment_references(
+                self.db,
+                scope=before.scope,
+                tenant_id=before.tenant_id,
+                user_id=before.user_id,
+                provider_id=effective["provider_id"],
+                model_id=effective["model_id"],
+                fallback_provider_id=effective["fallback_provider_id"],
+                fallback_model_id=effective["fallback_model_id"],
+            )
+        before_snapshot = _assignment_snapshot(before)
         await self.db.execute(
             update(AITaskAssignment)
             .where(AITaskAssignment.id == assignment_id)
             .values(**update_dict)
+        )
+        after = await self.get_task_assignment(assignment_id)
+        await self._audit(
+            "ai.task.update",
+            "ai_task_assignment",
+            assignment_id,
+            tenant_id=after.tenant_id if after else None,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
+            new_value=_assignment_snapshot(after),
         )
         await self.db.commit()
         return await self.get_task_assignment(assignment_id)
 
     async def revoke_task_assignment(self, assignment_id: UUID) -> bool:
         """Revoke an assignment — rows are revoked, never deleted."""
+        before = await self.get_task_assignment(assignment_id)
+        before_snapshot = _assignment_snapshot(before)
+        before_tenant = before.tenant_id if before else None
         await self.db.execute(
             update(AITaskAssignment)
             .where(AITaskAssignment.id == assignment_id, AITaskAssignment.revoked_at.is_(None))
             .values(revoked_at=func.now())
+        )
+        await self._audit(
+            "ai.task.revoke",
+            "ai_task_assignment",
+            assignment_id,
+            tenant_id=before_tenant,
+            old_value=before_snapshot,  # gate-allow: *, audit diff
         )
         await self.db.commit()
         return True
@@ -446,6 +968,24 @@ class AIProviderService:
         )
         visible_models = models_res.scalars().all()
 
+        # At USER scope surface inherited (tenant/system) providers read-only so
+        # the UI can show what is effectively configured instead of claiming
+        # none exist (UX-SET-06).
+        inherited_providers: list[AIProviderModel] = []
+        inherited_models: list[AIModel] = []
+        if scope == AIScope.USER:
+            inherited_providers = [
+                p
+                for p in await self.get_providers(tenant_id=tenant_id, user_id=user_id, scope=None)
+                if p.scope != AIScope.USER
+            ]
+            inherited_ids = {p.id for p in inherited_providers}
+            if inherited_ids:
+                inherited_res = await self.db.execute(
+                    select(AIModel).where(AIModel.provider_id.in_(list(inherited_ids)))
+                )
+                inherited_models = list(inherited_res.scalars().all())
+
         assignments = await self.get_task_assignments(
             tenant_id=tenant_id, user_id=user_id, scope=scope
         )
@@ -456,6 +996,11 @@ class AIProviderService:
         task_assignments: dict[str, TaskTypeAssignment] = {}
 
         for task_type in TaskType.all_values():
+            definition = get_task_def(task_type)
+            if definition is None:
+                continue
+            if scope is not None and not task_scope_allows(definition, scope):
+                continue
             assignment = await self.get_active_assignment_for_task(task_type, tenant_id, user_id)
             if assignment:
                 provider = (
@@ -466,6 +1011,7 @@ class AIProviderService:
                 model = await self.get_model(assignment.model_id) if assignment.model_id else None
                 task_assignments[task_type] = TaskTypeAssignment(
                     task_type=task_type,
+                    scope_policy=definition.scope_policy,
                     provider=AIProviderResponse.model_validate(provider) if provider else None,
                     model=AIModelResponse.model_validate(model) if model else None,
                     assignment_id=assignment.id,
@@ -494,6 +1040,8 @@ class AIProviderService:
         return AIConfigSummary(
             providers=[AIProviderResponse.model_validate(p) for p in providers],
             models=[AIModelResponse.model_validate(m) for m in visible_models],
+            inherited_providers=[AIProviderResponse.model_validate(p) for p in inherited_providers],
+            inherited_models=[AIModelResponse.model_validate(m) for m in inherited_models],
             task_assignments=[AITaskAssignmentResponse.model_validate(a) for a in assignments],
             tasks=task_assignments,
             workflows=workflows,
@@ -511,6 +1059,17 @@ class AIProviderService:
         if not tenant_id and not user_id:
             # Update System-wide settings
             if config_data.ai_agent_max_iterations is not None:
+                await self._audit(
+                    "ai.budget.update",
+                    "ai_settings",
+                    tenant_id=None,
+                    new_value={
+                        "ai_agent_max_iterations": config_data.ai_agent_max_iterations,
+                        "scope": "system",
+                    },
+                )
+                # ``set_value`` commits this session, so the required audit row
+                # lands in the same transaction as the setting (plan 88b task 5).
                 await SystemSetting.set_value(
                     self.db,
                     "ai_agent_max_iterations",
@@ -537,6 +1096,15 @@ class AIProviderService:
 
             flag_modified(tenant, "settings")
 
+            await self._audit(
+                "ai.budget.update",
+                "ai_settings",
+                tenant_id=tenant_id,
+                new_value={
+                    "ai_agent_max_iterations": config_data.ai_agent_max_iterations,
+                    "scope": "tenant",
+                },
+            )
             await self.db.commit()
             return True
 
@@ -583,7 +1151,32 @@ class AIProviderService:
                 f"task '{task_type}' is a decision slot — it resolves through "
                 "the decide funnel, never an LLM builder (D4/D13)"
             )
-        resolved = await resolve_task(self.db, str(task_type), tenant_id, user_id)
+
+        task_definition = get_task_def(str(task_type))
+        phi_task = task_definition is not None and task_definition.phi_class == TaskPhiClass.PHI
+
+        def accept_phi_provider(candidate) -> str | None:
+            if not candidate.assignment.phi_allowed:
+                return (
+                    f"The '{candidate.task_id}' assignment is not opted in for "
+                    "PHI-class prompts (phi_allowed)."
+                )
+            return None
+
+        resolved = await resolve_task(
+            self.db,
+            str(task_type),
+            tenant_id,
+            user_id,
+            accept=accept_phi_provider if phi_task else None,
+        )
+
+        if phi_task and resolved is None:
+            raise PHIProviderNotAllowedError(
+                f"AI task '{task_type}' may carry PHI and no assigned provider is "
+                "approved for it. Opt in explicitly with phi_allowed on the task "
+                "assignment (D17)."
+            )
 
         provider = resolved.provider if resolved is not None else None
         model = resolved.model if resolved is not None else None

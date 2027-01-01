@@ -107,7 +107,7 @@ export const VaccinationCard: React.FC<VaccinationCardProps> = ({
           top: `${coords.top + 8}px`,
           left: `${coords.left - 224 + coords.width}px`,
         }}
-        className="fixed w-56 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-9999 py-2 animate-in zoom-in-95 duration-200"
+        className="fixed w-56 bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-2xl shadow-2xl z-popover py-2 animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-2 border-b border-gray-50 dark:border-dark-border mb-1">
@@ -163,24 +163,28 @@ export const VaccinationCard: React.FC<VaccinationCardProps> = ({
 
   return (
     <div
-      className={`relative flex flex-col ${
-        compact ? 'p-3 sm:p-4 max-w-sm min-h-[110px]' : 'p-4 sm:p-6 w-full min-h-[140px]'
-      } bg-white dark:bg-dark-bg/60 border border-gray-100 dark:border-dark-border rounded-2xl group hover:border-indigo-300 transition-all shadow-xs`}
+      className={`relative flex min-w-0 w-full flex-col group ${
+        compact ? 'px-4 py-4 sm:px-5' : 'p-4 sm:p-6 min-h-[140px] bg-white dark:bg-dark-bg/60 border border-gray-100 dark:border-dark-border rounded-2xl hover:border-indigo-300 transition-all shadow-xs'
+      }`}
     >
       <div className="absolute top-3 right-3">
         <button
+          type="button"
           ref={triggerRef}
           onClick={(e) => {
             e.stopPropagation();
             setMenuOpen((v) => !v);
           }}
+          aria-label={t('common.actions')}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
           className={`p-2 rounded-xl transition-all ${
             menuOpen
               ? 'bg-indigo-50 text-indigo-600 shadow-inner'
               : 'text-gray-400 hover:bg-gray-50 hover:text-gray-600'
           }`}
         >
-          <MoreVertical className="w-5 h-5" />
+          <MoreVertical className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
       {actionMenu}

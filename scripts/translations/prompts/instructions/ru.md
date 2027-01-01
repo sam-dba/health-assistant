@@ -8,7 +8,11 @@
   «напоминание»; passkey → «ключ доступа»; slug → «символьный код»; push
   notifications → «push-уведомления» (в едином стиле через дефис); alert → «оповещение»; allergy → «аллергия»; vaccine →
   «вакцина»; catalog → «каталог»; dashboard → «дашборд»; settings →
-  «настройки»; upload → «загрузить»; review card → «карточка проверки».
+  «настройки»; upload → «загрузить»; review card → «карточка проверки»;
+  persona (поведенческий пресет ассистента) → «персона» (падежи: персона,
+  персоны, персону — не «аватар» и не «персонаж»; «аватар» оставлять только
+  для картинки-аватара, ключи avatar_*); tenant → «организация» или «тенант»
+  по контексту (никогда не «арендатор»); metadata → «метаданные» (слитно).
 - Keep untranslated: product names (Health Assistant, Neuronection), standard
   abbreviations (LOINC, SNOMED CT, ICD-10, FHIR, OCR, API), units (mg/dL,
   mmol/L, bpm) and anything inside `{{ }}` interpolation or `<tags>`.

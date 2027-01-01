@@ -3,6 +3,7 @@ import { Calendar, ExternalLink, Activity, Pill, ClipboardList, Info } from 'luc
 import { useNavigate } from 'react-router-dom';
 import { formatDate, DATE_MEDIUM, DATE_TIME_MEDIUM } from '../../lib/dateFormats';
 import { useTranslation } from 'react-i18next';
+import { formatDoctorName } from '../../utils/doctorName';
 
 interface DataMiniPageProps {
   data: any;
@@ -13,12 +14,12 @@ interface DataMiniPageProps {
 export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onClose }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  if (!data) return <p className="text-gray-400 italic text-xs p-4">{t('ai_labels.no_data_for_reference')}</p>;
+  if (!data) return <p className="text-muted-fg italic text-xs p-4">{t('ai_labels.no_data_for_reference')}</p>;
 
   const isArray = Array.isArray(data);
   const items = isArray ? data : [data];
 
-  if (items.length === 0) return <p className="text-gray-400 italic text-xs p-4">{t('ai_labels.empty_dataset')}</p>;
+  if (items.length === 0) return <p className="text-muted-fg italic text-xs p-4">{t('ai_labels.empty_dataset')}</p>;
 
   // Detect data type
   const isObservation = toolName === 'observation' || (items[0] && (items[0].resourceType === 'Observation' || 'effective_datetime' in items[0] || 'value_quantity' in items[0]));
@@ -87,16 +88,16 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                     className="flex-1 text-left group/title min-w-0"
                     title={`View observation details for ${name}`}
                   >
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
-                      <Activity className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
+                      <Activity className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       <span className="truncate">{name}</span>
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
+                    </span>
                   </button>
                   <span className={`px-1 sm:px-1.5 py-0.5 rounded text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 ${
                     item.interpretation?.toLowerCase() === 'normal' || !item.interpretation
-                      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'
-                      : 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400'
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
                   }`}>
                     {item.interpretation || 'Observation'}
                   </span>
@@ -104,13 +105,13 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                 
                 <div className="grid grid-cols-2 gap-1 sm:gap-2 mt-0.5 sm:mt-1">
                   <div className="flex flex-col">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Value</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Value</span>
                     <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 leading-none">
-                      {displayValue} <span className="text-[8px] sm:text-[9px] ml-0.5 opacity-70 font-normal">{displayUnit}</span>
+                      {displayValue} <span className="text-[8px] sm:text-[9px] ml-0.5 font-normal">{displayUnit}</span>
                     </span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Reference</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Reference</span>
                     <span className="text-[9px] sm:text-[10px] font-medium text-gray-600 dark:text-dark-text truncate leading-none">
                       {rangeText}
                     </span>
@@ -134,17 +135,17 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   title={`View biomarker definition for ${item.name}`}
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5">
-                      <Info className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5">
+                      <Info className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       {item.name}
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
+                    </span>
                     <div className="flex flex-col items-end gap-1">
                       <span className="px-1 sm:px-1.5 py-0.5 rounded-sm bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0">
                         Definition
                       </span>
                       {item.is_telemetry && (
-                        <span className="px-1 sm:px-1.5 py-0.5 rounded-sm bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 flex items-center gap-1">
+                        <span className="px-1 sm:px-1.5 py-0.5 rounded-sm bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 flex items-center gap-1">
                           <Activity className="w-2 h-2" />
                           Telemetry
                         </span>
@@ -153,18 +154,18 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   </div>
                 </button>
                 <div className="flex flex-col mt-0.5 sm:mt-1">
-                  <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest mb-0.5">Description</span>
+                  <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest mb-0.5">Description</span>
                   <p className="text-[9px] sm:text-[10px] leading-relaxed text-gray-700 dark:text-dark-text line-clamp-3 sm:line-clamp-4">
                     {item.info || item.description || 'No clinical description available.'}
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1.5 sm:pt-2 border-t border-gray-50 dark:border-white/5">
                    <div className="flex flex-col">
-                      <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 font-bold leading-none mb-1">Category</span>
+                      <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg font-bold leading-none mb-1">Category</span>
                       <span className="text-[8px] sm:text-[9px] font-medium text-indigo-600 uppercase leading-none">{item.category || 'General'}</span>
                    </div>
                    <div className="flex flex-col text-right">
-                      <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 font-bold leading-none mb-1">Standard Unit</span>
+                      <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg font-bold leading-none mb-1">Standard Unit</span>
                       <span className="text-[8px] sm:text-[9px] font-medium font-mono leading-none">{item.preferred_unit_symbol || item.unit || 'N/A'}</span>
                    </div>
                 </div>
@@ -179,25 +180,25 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   title={`View medication details for ${name}`}
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
-                      <Pill className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
+                      <Pill className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       <span className="truncate">{name}</span>
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
+                    </span>
                     <span className="px-1 sm:px-1.5 py-0.5 rounded-sm bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0">
                       {item.status || 'Active'}
                     </span>
                   </div>
                 </button>
                 <div className="flex flex-col mt-0.5 sm:mt-1">
-                  <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Instruction</span>
+                  <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Instruction</span>
                   <span className="text-xs font-medium text-gray-700 dark:text-dark-text leading-tight">
                     {item.dosage || 'N/A'} {item.frequency ? `— ${item.frequency}` : ''}
                   </span>
                 </div>
                 {item.reason && (
                   <div className="flex flex-col mt-0.5 sm:mt-1">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Indication</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Indication</span>
                     <span className="text-[9px] sm:text-[10px] leading-relaxed text-gray-600 dark:text-dark-muted italic">"{item.reason}"</span>
                   </div>
                 )}
@@ -212,12 +213,12 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   title={`View examination details`}
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
-                      <ClipboardList className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
+                      <ClipboardList className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       <span className="truncate">{item.category || 'Clinical Examination'}</span>
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
-                    <div className="flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-gray-500 dark:text-dark-muted shrink-0">
+                    </span>
+                    <div className="flex items-center gap-1 text-[8px] sm:text-[9px] font-bold text-muted-fg dark:text-dark-muted shrink-0">
                       <Calendar className="w-2.5 h-2.5" />
                       {date ? formatDate(new Date(date), DATE_MEDIUM) : 'N/A'}
                     </div>
@@ -225,7 +226,7 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                 </button>
                 {(item.impressions || item.notes) && (
                   <div className="flex flex-col mt-0.5 sm:mt-1">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Findings</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Findings</span>
                     <span className="text-[9px] sm:text-[10px] leading-relaxed text-gray-600 dark:text-dark-muted line-clamp-2 sm:line-clamp-3">
                       {item.impressions || item.notes}
                     </span>
@@ -233,7 +234,7 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                 )}
                 {item.doctor_name && (
                   <div className="pt-1 sm:pt-1.5 border-t border-gray-50 dark:border-white/5">
-                     <span className="text-[8px] sm:text-[9px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-tighter">Dr. {item.doctor_name}</span>
+                     <span className="text-[8px] sm:text-[9px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-tighter">{formatDoctorName(item.doctor_name)}</span>
                   </div>
                 )}
               </div>
@@ -247,22 +248,22 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   title={`View details for ${item.title}`}
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
-                      <Calendar className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
+                      <Calendar className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       <span className="truncate">{item.title}</span>
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
+                    </span>
                     <span className={`px-1 sm:px-1.5 py-0.5 rounded text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 ${
                       item.status?.toLowerCase() === 'active'
                         ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400'
-                        : 'bg-gray-50 text-gray-600 dark:bg-gray-500/10 dark:text-gray-400'
+                        : 'bg-gray-50 text-gray-600 dark:bg-gray-500/10 dark:text-muted-fg'
                     }`}>
                       {item.status || 'Event'}
                     </span>
                   </div>
                 </button>
                 <div className="flex flex-col mt-0.5 sm:mt-1">
-                   <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 font-bold leading-none mb-1">Type</span>
+                   <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg font-bold leading-none mb-1">Type</span>
                    <span className="text-[8px] sm:text-[9px] font-medium text-indigo-600 uppercase leading-none">{item.type_details?.name || item.type || 'Clinical Event'}</span>
                 </div>
                 {item.description && (
@@ -277,7 +278,7 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                      <span className="text-[8px] sm:text-[9px] font-medium">Started: {formatDate(new Date(item.onset_date), DATE_MEDIUM)}</span>
                      {item.resolved_date && (
                        <>
-                         <span className="text-[8px] opacity-40">—</span>
+                         <span className="text-[8px]">—</span>
                          <span className="text-[8px] sm:text-[9px] font-medium">Ended: {formatDate(new Date(item.resolved_date), DATE_MEDIUM)}</span>
                        </>
                      )}
@@ -294,23 +295,23 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
                   title={`View details for ${item.filename}`}
                 >
                   <div className="flex justify-between items-start gap-2">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
-                      <ClipboardList className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight group-hover/title:text-indigo-600 dark:group-hover/title:text-indigo-400 transition-colors flex items-center gap-1 sm:gap-1.5 truncate">
+                      <ClipboardList className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-indigo-600 shrink-0" />
                       <span className="truncate">{item.filename}</span>
                       <ExternalLink className="w-2 sm:w-2.5 h-2 sm:h-2.5 opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-                    </h4>
+                    </span>
                     <span className="px-1 sm:px-1.5 py-0.5 rounded-sm bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0">
                       Document
                     </span>
                   </div>
                 </button>
                 <div className="flex flex-col mt-0.5 sm:mt-1">
-                   <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 font-bold leading-none mb-1">Status</span>
+                   <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg font-bold leading-none mb-1">Status</span>
                    <span className="text-[8px] sm:text-[9px] font-medium text-indigo-600 uppercase leading-none">{item.status || 'Processed'}</span>
                 </div>
                 {item.extracted_text && (
                   <div className="flex flex-col mt-0.5 sm:mt-1">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Content Preview</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Content Preview</span>
                     <p className="text-[9px] sm:text-[10px] leading-relaxed text-gray-600 dark:text-dark-muted line-clamp-4 italic">
                       "{item.extracted_text}"
                     </p>
@@ -329,26 +330,26 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
               <div className="space-y-1.5 sm:space-y-2">
                 <div className="flex justify-between items-start gap-2">
                   <div className="flex-1 text-left min-w-0">
-                    <h4 className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight flex items-center gap-1 sm:gap-1.5 truncate">
-                      <Activity className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-amber-500 shrink-0" />
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase text-gray-900 dark:text-white leading-tight flex items-center gap-1 sm:gap-1.5 truncate">
+                      <Activity className="w-2.5 sm:w-3 h-2.5 sm:h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                       <span className="truncate">{name !== 'Unknown Record' ? name : toolName.replace(/get_aggregated_|trends|_/g, ' ')}</span>
-                    </h4>
+                    </span>
                   </div>
-                  <span className={`px-1 sm:px-1.5 py-0.5 rounded-sm text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400`}>
+                  <span className={`px-1 sm:px-1.5 py-0.5 rounded-sm text-[7px] sm:text-[8px] font-black uppercase tracking-wider shrink-0 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400`}>
                     Telemetry
                   </span>
                 </div>
                 
                 <div className="grid grid-cols-2 gap-1 sm:gap-2 mt-0.5 sm:mt-1">
                   <div className="flex flex-col">
-                    <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Average Value</span>
+                    <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Average Value</span>
                     <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 leading-none">
-                      {item.value} <span className="text-[8px] sm:text-[9px] ml-0.5 opacity-70 font-normal">{item.unit}</span>
+                      {item.value} <span className="text-[8px] sm:text-[9px] ml-0.5 font-normal">{item.unit}</span>
                     </span>
                   </div>
                   {(item.min_value !== undefined || item.max_value !== undefined) && (
                     <div className="flex flex-col">
-                      <span className="text-[7px] sm:text-[8px] uppercase text-gray-400 dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Range (Min-Max)</span>
+                      <span className="text-[7px] sm:text-[8px] uppercase text-muted-fg dark:text-dark-muted font-bold tracking-widest leading-none mb-1">Range (Min-Max)</span>
                       <span className="text-[9px] sm:text-[10px] font-medium text-gray-600 dark:text-dark-text truncate leading-none font-mono">
                         {item.min_value ?? '--'} - {item.max_value ?? '--'}
                       </span>
@@ -369,7 +370,7 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
               <div className="space-y-1">
                 {Object.entries(item).filter(([k]) => !k.startsWith('_')).slice(0, 5).map(([key, val]) => (
                   <div key={key} className="flex justify-between items-center py-1 border-b border-gray-50 dark:border-white/5 last:border-0">
-                    <span className="text-[9px] uppercase font-bold text-gray-400 dark:text-dark-muted tracking-tight">{key.replace(/_/g, ' ')}</span>
+                    <span className="text-[9px] uppercase font-bold text-muted-fg dark:text-dark-muted tracking-tight">{key.replace(/_/g, ' ')}</span>
                     <span className="text-[10px] font-medium text-gray-700 dark:text-dark-text truncate max-w-[120px]" title={String(val)}>
                       {typeof val === 'object' ? '...' : String(val)}
                     </span>
@@ -380,8 +381,8 @@ export const DataMiniPage: React.FC<DataMiniPageProps> = ({ data, toolName, onCl
 
             {id && (
               <div className="mt-2 pt-1.5 border-t border-gray-50 dark:border-white/5 flex items-center justify-between opacity-50 hover:opacity-100 transition-opacity">
-                <span className="text-[7px] font-black uppercase text-gray-400 tracking-widest">ID</span>
-                <span className="text-[8px] font-mono text-gray-500 truncate max-w-[150px] select-all" title={id}>{id}</span>
+                <span className="text-[7px] font-black uppercase text-muted-fg tracking-widest">ID</span>
+                <span className="text-[8px] font-mono text-muted-fg truncate max-w-[150px] select-all" title={id}>{id}</span>
               </div>
             )}
           </div>

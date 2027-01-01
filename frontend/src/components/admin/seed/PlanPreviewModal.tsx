@@ -6,6 +6,7 @@ import { Button, PanelModal } from '@neuronection/assistant-ui';
 import { ErrorBanner } from '@neuronection/assistant-ui';
 import { Modal as AppModal } from '../../../components/ui/Modal';
 import { PlanDocView } from './PlanDocView';
+import { seedErrorText } from '../../../utils/seedErrors';
 import {
   approveSeedVersion,
   adoptSeedUpdates,
@@ -130,7 +131,7 @@ export function PlanPreviewModal({
     runAction(
       'approve',
       () => approveSeedVersion(version.id),
-      t('seed_sources.plan.approved', 'Version approved on its exact digest.'),
+      t('seed_sources.plan.approved', 'Version approved — apply it to update the catalog.'),
       { close: false, onSuccess: () => setStatus('approved') },
     );
 
@@ -168,7 +169,7 @@ export function PlanPreviewModal({
         }}
         title={t('seed_sources.plan.title', 'Plan preview')}
         description={description}
-        headerIcon={<GitCompareArrows className="h-5 w-5 text-blue-500" />}
+        headerIcon={<GitCompareArrows className="h-5 w-5 text-blue-600" />}
         bodyClassName="max-h-[60vh] overflow-y-auto"
         footer={
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -213,7 +214,7 @@ export function PlanPreviewModal({
         }
       >
         <ErrorBanner
-          message={error ? `${error.code}: ${error.message}` : null}
+          message={error ? seedErrorText(error, t) : null}
           action={
             <Button type="button" variant="outline" onClick={() => void load()}>
               {t('common.retry', 'Retry')}
@@ -221,7 +222,7 @@ export function PlanPreviewModal({
           }
         />
         {loading ? (
-          <p className="text-sm text-gray-500 dark:text-dark-muted">
+          <p className="text-sm text-muted-fg dark:text-dark-muted">
             {t('seed_sources.plan.loading', 'Planning…')}
           </p>
         ) : plan ? (
