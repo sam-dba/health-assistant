@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [STATE_BIOMARKERS.md](../../docs/STATE_BIOMARKERS.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/state-biomarkers.md`](../../../docs/dev/state-biomarkers.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **99,5%**).
 
 # Биомаркеры состояния (качественные значения)
 
@@ -174,7 +176,7 @@ ObservationBuilder(tenant_id, patient_id)
 
 ## См. также
 
-- [Architecture](../../docs/ARCHITECTURE.md) — раздел Biomarker Engine.
-- [Ontology & Catalog](../../docs/ONTOLOGY_CATALOG.md) — формат JSON-каталога (добавлены необязательные `value_type` + `allowed_states` для каждого биомаркера).
-- [Telemetry & TimescaleDB](../../docs/TELEMETRY_AND_AGGREGATION.md) — почему STATE-биомаркеры исключены из телеметрии.
-- [FHIR R4 Facade](../../docs/FHIR_R4_FACADE.md) — параметры поиска и внешний API-интерфейс.
+- [Architecture](../../../docs/dev/architecture.md) — раздел Biomarker Engine.
+- [Ontology & Catalog](../../../docs/dev/ontology-catalog.md) — формат JSON-каталога (добавлены необязательные `value_type` + `allowed_states` для каждого биомаркера).
+- [Telemetry & TimescaleDB](../../../docs/dev/telemetry-and-aggregation.md) — почему STATE-биомаркеры исключены из телеметрии.
+- [FHIR R4 Facade](../../../docs/dev/fhir-r4-facade.md) — параметры поиска и внешний API-интерфейс.

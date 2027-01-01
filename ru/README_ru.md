@@ -1,4 +1,16 @@
-> Русский перевод; оригинал: [README.md](../README.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`README.md`](../README.md) · Полный реестр ревизии: [Ревизия русских документов](DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **требует полной переработки новых фрагментов (оригинал существенно изменён)** (сходство текста оригинала с редакцией базы `a71223f4`: **8,2%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело ниже — перевод прежней редакции. Перед использованием сверяйте перечисленные ниже изменения с английским оригиналом.
+
+- Путь оригинала: `README.md` (не менялся).
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **8,2%**.
+- Новые или переименованные заголовки разделов оригинала (9): «Self-host»; «1. Prepare the installer folder»; «2. Download the installer»; «3. Install and start»; «4. Access the application»; «5. First steps»; «Supported providers»; «Privacy & data»; «Community & support».
+- Удалённые или переименованные прежние заголовки оригинала (22) (и ещё 12): «Self-hosted, privacy-first health records»; «Table of contents»; «What's different»; «Bring all your health data together»; «Understand your results»; «Track the long view»; «An AI assistant that helps — carefully»; «Private by default»; «For multiple people»; «Make it yours».
+- Для точного содержания этих разделов используйте английский оригинал: [`README.md`](../README.md).
 
 <div align="center">
 
@@ -156,7 +168,7 @@ Health Assistant — это self-hosted решение с приоритетом
 
 ## Визуальный обзор
 
-Воспроизводимые скриншоты, снятые на сидированном клиническом наборе данных — см. [полный визуальный обзор](../docs/SCREENSHOTS.md).
+Воспроизводимые скриншоты, снятые на сидированном клиническом наборе данных — см. [полный визуальный обзор](../docs/user/visual-tour.md).
 
 | | |
 | --- | --- |
@@ -175,11 +187,11 @@ cd health-assistant
 ./scripts/install.sh    # asks the app URL, generates secure keys, starts the standalone stack
 ```
 
-Инсталлятор задаёт один вопрос (публичный URL приложения — нажмите Enter на этой машине для `http://localhost`), генерирует все безопасные ключи и пароли, проверяет, что порты хоста свободны, запускает стек и выводит ваши URL-адреса, а также ссылку для первого запуска в один клик. Повторный запуск безопасен: он сохраняет `.env`, обновляет образы и перезапускает только то, что изменилось. Предпочитаете вообще без клонирования? `curl -fsSL https://neuronection.com/install/health.sh | bash` — каноническая однострочная точка входа (старый URL `health-assistant.io/install.sh` перенаправляет на тот же релизный артефакт; см. [Installation Guide](../docs/INSTALL.md)).
+Инсталлятор задаёт один вопрос (публичный URL приложения — нажмите Enter на этой машине для `http://localhost`), генерирует все безопасные ключи и пароли, проверяет, что порты хоста свободны, запускает стек и выводит ваши URL-адреса, а также ссылку для первого запуска в один клик. Повторный запуск безопасен: он сохраняет `.env`, обновляет образы и перезапускает только то, что изменилось. Предпочитаете вообще без клонирования? `curl -fsSL https://neuronection.com/install/health.sh | bash` — каноническая однострочная точка входа (старый URL `health-assistant.io/install.sh` перенаправляет на тот же релизный артефакт; см. [Installation Guide](../docs/user/install.md)).
 
 Создайте начального администратора, открыв **http://localhost** — свежая установка автоматически перенаправляет в мастер настройки, где вы выбираете email, пароль и название организации. Стандартных учётных данных нет — вы определяете их сами.
 
-Уже используете reverse proxy, хотите ручные шаги или headless/автоматизированный деплой? См. [Installation Guide](../docs/INSTALL.md) — варианты развёртывания, чек-лист безопасности, устранение неполадок и обновления.
+Уже используете reverse proxy, хотите ручные шаги или headless/автоматизированный деплой? См. [Installation Guide](../docs/user/install.md) — варианты развёртывания, чек-лист безопасности, устранение неполадок и обновления.
 
 ### Разработка
 
@@ -202,35 +214,35 @@ cd health-assistant
 
 Фоновые задачи (OCR/извлечение из документов, синхронизация интеграций, напоминания, проверка оповещений) выполняются в отдельном процессе Celery с координацией через Redis; процесс FastAPI сам фоновые задачи не запускает.
 
-Подробный разбор — диаграмма системы, модель данных и описание подсистем: [ARCHITECTURE.md](../docs/ARCHITECTURE.md).
+Подробный разбор — диаграмма системы, модель данных и описание подсистем: [ARCHITECTURE.md](../docs/dev/architecture.md).
 
 ## Документация
 
 **Начало работы**
-- [Visual Tour](../docs/SCREENSHOTS.md) — пошаговый обзор с воспроизводимыми скриншотами
-- [Installation Guide](../docs/INSTALL.md) — Docker, ручная настройка, чек-лист безопасности для production, nginx, устранение неполадок
-- [Getting Started Guide](../docs/GETTING_STARTED_GUIDE.md) — ваш первый час с приложением
-- [Setup Wizard](../docs/SETUP_WIZARD.md) — встроенный мастер настройки с пошаговым онбордингом
-- [Architecture Overview](../docs/ARCHITECTURE.md) — диаграмма системы, схема БД, движок биомаркеров, AI-конвейер
+- [Visual Tour](../docs/user/visual-tour.md) — пошаговый обзор с воспроизводимыми скриншотами
+- [Installation Guide](../docs/user/install.md) — Docker, ручная настройка, чек-лист безопасности для production, nginx, устранение неполадок
+- [Getting Started Guide](../docs/user/getting-started-guide.md) — ваш первый час с приложением
+- [Setup Wizard](../docs/user/setup-wizard.md) — встроенный мастер настройки с пошаговым онбордингом
+- [Architecture Overview](../docs/dev/architecture.md) — диаграмма системы, схема БД, движок биомаркеров, AI-конвейер
 
 **Ежедневное использование и основные системы**
-- [User Management & Tenancy](../docs/TENANCY_AND_USER_MANAGEMENT.md) — тенанты, роли, связывание identity ↔ записи
-- [Ontology & Catalog](../docs/ONTOLOGY_CATALOG.md) — как входящие данные маппятся на ваш каталог
-- [Taxonomy & Knowledge Graph](../docs/TAXONOMY.md) — концепты, рёбра, междоменный обход
-- [Notification System](../docs/NOTIFICATION_SYSTEM.md) — напоминания, оповещения, Web Push
-- [Telemetry & Aggregation](../docs/TELEMETRY_AND_AGGREGATION.md) — данные с носимых устройств, даунсемплинг
-- [Export & Import (Backup)](../docs/EXPORT_IMPORT.md) — FHIR Bundle + ZIP, манифест SHA256
+- [User Management & Tenancy](../docs/dev/tenancy-and-user-management.md) — тенанты, роли, связывание identity ↔ записи
+- [Ontology & Catalog](../docs/dev/ontology-catalog.md) — как входящие данные маппятся на ваш каталог
+- [Taxonomy & Knowledge Graph](../docs/dev/taxonomy.md) — концепты, рёбра, междоменный обход
+- [Notification System](../docs/dev/notification-system.md) — напоминания, оповещения, Web Push
+- [Telemetry & Aggregation](../docs/dev/telemetry-and-aggregation.md) — данные с носимых устройств, даунсемплинг
+- [Export & Import (Backup)](../docs/user/export-import.md) — FHIR Bundle + ZIP, манифест SHA256
 
 **AI**
-- [AI System & Configuration](../docs/AI_SYSTEM.md) — настройка провайдера, чат-бот, предложения с человеком в контуре
+- [AI System & Configuration](../docs/user/ai-system.md) — настройка провайдера, чат-бот, предложения с человеком в контуре
 
 **Интеграции и API**
-- [REST API Reference](../docs/API.md) · [FHIR R4 Facade](../docs/FHIR_R4_FACADE.md)
-- [Integrations Framework](../docs/INTEGRATIONS_FRAMEWORK.md) · [Integration SDK (набор документации)](../docs/dev/sdk/overview.md)
+- [REST API Reference](../docs/dev/api.md) · [FHIR R4 Facade](../docs/dev/fhir-r4-facade.md)
+- [Integrations Framework](../docs/dev/integrations-framework.md) · [Integration SDK (набор документации)](../docs/dev/sdk/overview.md)
 
 **Разработка и эксплуатация**
-- [Development Guide](../docs/DEVELOPMENT.md) · [CI/CD Deployment](../docs/CI_CD_SETUP.md)
-- [Seeding & Demos](../docs/SEEDING_AND_DEMOS.md) · [Task Debugging Guide](../docs/TASK_DEBUGGING_GUIDE.md)
+- [Development Guide](../docs/dev/development.md) · [CI/CD Deployment](../docs/dev/ci-cd-setup.md)
+- [Seeding & Demos](../docs/dev/seeding-and-demos.md) · [Task Debugging Guide](../docs/dev/task-debugging-guide.md)
 
 Интерактивная документация API также доступна по адресу `/docs` на запущенном бэкенде.
 
@@ -277,7 +289,7 @@ Health Assistant находится в статусе **Beta** (`0.8.x`). Пер
 
 ## Contributing
 
-Вклад в проект приветствуется. Ознакомьтесь с [CONTRIBUTING.md](../CONTRIBUTING.md) и [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md), настройте рабочую среду разработки через [Quick start → Development](#quick-start) и прочитайте [Development Guide](../docs/DEVELOPMENT.md) для информации о стиле кода, тестировании и процессе версионирования.
+Вклад в проект приветствуется. Ознакомьтесь с [CONTRIBUTING.md](../CONTRIBUTING.md) и [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md), настройте рабочую среду разработки через [Quick start → Development](#quick-start) и прочитайте [Development Guide](../docs/dev/development.md) для информации о стиле кода, тестировании и процессе версионирования.
 
 Для изменений бэкенда перед отправкой выполните `ruff check` / `ruff format` и набор тестов pytest (`cd backend && ./run-tests.sh`). Для изменений фронтенда `pnpm run build` (tsc strict + vite) и `pnpm run lint` должны завершаться успешно.
 

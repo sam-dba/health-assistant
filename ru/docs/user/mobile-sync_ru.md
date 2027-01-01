@@ -1,4 +1,15 @@
-> Русский перевод; оригинал: [MOBILE_SYNC.md](../../docs/MOBILE_SYNC.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/user/mobile-sync.md`](../../../docs/user/mobile-sync.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **требует полной переработки новых фрагментов (оригинал существенно изменён)** (сходство текста оригинала с редакцией базы `a71223f4`: **79,3%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело ниже — перевод прежней редакции. Перед использованием сверяйте перечисленные ниже изменения с английским оригиналом.
+
+- Прежний путь оригинала: `docs/MOBILE_SYNC.md` → текущий путь: `docs/user/mobile-sync.md`.
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **79,3%**.
+- Новые или переименованные заголовки разделов оригинала (1): «Devices & apps (device catalog + connected apps)».
+- Для точного содержания этих разделов используйте английский оригинал: [`docs/user/mobile-sync.md`](../../../docs/user/mobile-sync.md).
 
 # Mobile Sync — приложение-компаньон для Android
 
@@ -132,6 +143,6 @@ SpO₂) помечаются `is_telemetry` и попадают в телеме�
 
 ## См. также
 
-- [Integrations Framework](../../docs/INTEGRATIONS_FRAMEWORK.md) · [integration SDK](../../docs/dev/sdk/overview.md) — SDK, который использует Bridge.
-- [API Access Layers](../../docs/API_LAYERS.md) — три API-поверхности, включая прокси bridge.
+- [Integrations Framework](../../../docs/dev/integrations-framework.md) · [integration SDK](../../../docs/dev/sdk/overview.md) — SDK, который использует Bridge.
+- [API Access Layers](../../../docs/dev/api-layers.md) — три API-поверхности, включая прокси bridge.
 - [`backend/app/extensions/builtin/health_assistant_bridge/docs/`](../../backend/app/extensions/builtin/health_assistant_bridge/docs/) — контракт обмена bridge.

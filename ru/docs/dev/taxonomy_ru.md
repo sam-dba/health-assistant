@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [TAXONOMY.md](../../docs/TAXONOMY.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/taxonomy.md`](../../../docs/dev/taxonomy.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **99,7%**).
 
 # Таксономия и граф знаний
 
@@ -27,7 +29,7 @@
 | `name` | Отображаемое имя |
 | `primary_kind` | Денормализованное зеркало одного тега вида — для дешёвого рендеринга/окраски единого бейджа |
 | `parent_id` | Самоссылка FK для иерархических понятий (например, класс ATC под родительским классом) |
-| `coding_system` / `code` | Связь с внешней терминологией (`loinc`, `snomed`, `atc`, `icd10`, …) — `coding_system` — свободная строка, идентификаторы которой определяются [реестром систем кодирования](../../docs/CODING_SYSTEMS.md), а не перечислением |
+| `coding_system` / `code` | Связь с внешней терминологией (`loinc`, `snomed`, `atc`, `icd10`, …) — `coding_system` — свободная строка, идентификаторы которой определяются [реестром систем кодирования](../../../docs/dev/coding-systems.md), а не перечислением |
 | `aliases` | Массив JSONB синонимов (используется для сопоставления AI/OCR + поиска) |
 | `icon` / `color` | Подсказки для рендеринга UI (конфигурация иконки Lucide + hex-цвет) |
 | `status` | `draft` / `active` / `retired` (отражает статус понятия FHIR CodeSystem) |
@@ -70,7 +72,7 @@ ConceptKindTag(concept_id=..., kind=ConceptKind.BIOMARKER_CLASS)
 |---|---|
 | `specialty` | Cardiology, Neurology |
 | `examination_category` | Blood Laboratory, Imaging & Radiology |
-| `event_category` | Группировки клинических событий (см. [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md)) |
+| `event_category` | Группировки клинических событий (см. [CLINICAL_EVENTS.md](../../../docs/dev/clinical-events.md)) |
 | `biomarker_class` | Blood Laboratory, Vital Signs (общие с категориями осмотра) |
 | `biomarker_panel` | Lipid Panel, Complete Blood Count |
 | `anatomy_class` | Группировки анатомических регионов/органов/тканей |
@@ -106,7 +108,7 @@ ConceptKindTag(concept_id=..., kind=ConceptKind.BIOMARKER_CLASS)
 
 ## Эндпоинты API (`backend/app/api/v1/endpoints/concepts.py`)
 
-Все под `/api/v1`, стандартная JWT-аутентификация, изоляция по тенанту. Полная таблица эндпоинтов — получение списка, гибридный поиск (`/concepts/search`), создание/обновление с multi-`kinds`, мягкое удаление/восстановление, одноступенчатый обход `neighbors` и CRUD `concept-edges` — приведена в [справочнике REST API](../../docs/API.md#concepts--concept-edges-unified-taxonomy--knowledge-graph).
+Все под `/api/v1`, стандартная JWT-аутентификация, изоляция по тенанту. Полная таблица эндпоинтов — получение списка, гибридный поиск (`/concepts/search`), создание/обновление с multi-`kinds`, мягкое удаление/восстановление, одноступенчатый обход `neighbors` и CRUD `concept-edges` — приведена в [справочнике REST API](../../../docs/dev/api.md).
 
 Формат ответа содержит `kinds: List[str]` и `primary_kind: str | null`
 (а не одиночное `kind`). Эндпоинт создания принимает либо `kinds: [...]`
@@ -208,4 +210,4 @@ clinical_event_type, immunization); остальные используют fall
 орган? → чем их лечат?»
 
 Устаревшие таблицы связей (`biomarker_relationships`, `anatomy_relations`)
-были объединены в `concept_edges` — детали схемы в [Development Guide](../../docs/DEVELOPMENT.md#taxonomy-internals-schema--naming).
+были объединены в `concept_edges` — детали схемы в [Development Guide](../../../docs/dev/development.md#taxonomy-internals-schema--naming).

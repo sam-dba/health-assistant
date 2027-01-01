@@ -1,4 +1,15 @@
-> Русский перевод; оригинал: [NOTIFICATION_SYSTEM.md](../../docs/NOTIFICATION_SYSTEM.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/notification-system.md`](../../../docs/dev/notification-system.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **требует полной переработки новых фрагментов (оригинал существенно изменён)** (сходство текста оригинала с редакцией базы `a71223f4`: **82,9%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело ниже — перевод прежней редакции. Перед использованием сверяйте перечисленные ниже изменения с английским оригиналом.
+
+- Прежний путь оригинала: `docs/NOTIFICATION_SYSTEM.md` → текущий путь: `docs/dev/notification-system.md`.
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **82,9%**.
+- Новые или переименованные заголовки разделов оригинала (2): «Missed-dose escalation, weekly digest and quiet hours»; «Channel ownership (medication reminders)».
+- Для точного содержания этих разделов используйте английский оригинал: [`docs/dev/notification-system.md`](../../../docs/dev/notification-system.md).
 
 # Система уведомлений
 
@@ -128,7 +139,7 @@ spec = (
 **Поверхности UI**:
 1. Каждое уведомление (модальное окно + колокольчик) содержит встроенную кнопку «Отключить этот тип» + ссылку «Настройки уведомлений» — управляется через `payload.preferences`.
 2. `/notifications/settings` (вкладка «Настройки» в Центре уведомлений) — единый центр настроек: общий переключатель, настройка push-уведомлений, все типы источников/каналов, а также типы каждого экземпляра интеграции, сгруппированные по экземплярам, с глубокими ссылками на `/settings/integrations/:id?tab=notifications`.
-3. Вкладка «Уведомления» на каждой странице `IntegrationDetail` — читает `/notifications/preferences?integration_id=...` (ограниченный вид тех же данных); см. [notifications](../../docs/dev/sdk/authoring-and-configuration.md#notifications-event-driven-rich-actionable)).
+3. Вкладка «Уведомления» на каждой странице `IntegrationDetail` — читает `/notifications/preferences?integration_id=...` (ограниченный вид тех же данных); см. [notifications](../../../docs/dev/sdk/authoring-and-configuration.md#notifications-event-driven-rich-actionable)).
 
 ## Единый API отправки (`notification_service.emit`)
 

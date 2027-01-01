@@ -1,10 +1,12 @@
-> Русский перевод; оригинал: [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/clinical-events.md`](../../../docs/dev/clinical-events.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **99,0%**).
 
 # Health Assistant — Клинические события и health journey
 
 Health Assistant отслеживает **клинические события** — долгосрочные health journey с несколькими визитами, длящиеся дни, месяцы или годы. Беременность, цикл хронической боли, послеоперационное восстановление, длительный приём медикаментов: каждое из них — одна строка `ClinicalEvent`, агрегирующая связанные осмотры, наблюдения, анатомические ссылки и дискретные эпизоды в единую навигируемую временную шкалу. Этот документ является каноническим справочником по формату JSON для сидирования, полям шаблона типа (`schedule_kind`, `metadata_schema`, шаблоны health journey), системе категорий и способам локализации.
 
-Клинические события — это FHIR-ресурсы `Condition` (доступные через фасад `/fhir/R4/Condition`) — см. [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md). REST-эндпоинты для создания / обновления / получения списка — см. [API.md](../../docs/API.md).
+Клинические события — это FHIR-ресурсы `Condition` (доступные через фасад `/fhir/R4/Condition`) — см. [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md). REST-эндпоинты для создания / обновления / получения списка — см. [API.md](../../../docs/dev/api.md).
 
 ## 1. Двухуровневая модель
 
@@ -17,7 +19,7 @@ Health Assistant отслеживает **клинические события*
 
 ## 2. JSON сидирования — обёртка и пример
 
-Каждый тип — это строка в пакете репозитория сидирования `items/clinical_event_types/clinical_event_types.json`. Файл использует стандартную обёртку `{metadata, items}`, которую потребляет `SeedService.seed_clinical_event_types` при установке каталога по умолчанию (или при применении импортированного пакета) — пайплайн загрузки никогда не применяет её (см. [INSTALL.md § First-run seeding & catalogs](../../docs/INSTALL.md#first-run-seeding--catalogs) и [SEEDING_AND_DEMOS.md](../../docs/SEEDING_AND_DEMOS.md)).
+Каждый тип — это строка в пакете репозитория сидирования `items/clinical_event_types/clinical_event_types.json`. Файл использует стандартную обёртку `{metadata, items}`, которую потребляет `SeedService.seed_clinical_event_types` при установке каталога по умолчанию (или при применении импортированного пакета) — пайплайн загрузки никогда не применяет её (см. [INSTALL.md § First-run seeding & catalogs](../../../docs/user/install.md#first-run-seeding--catalogs) и [SEEDING_AND_DEMOS.md](../../../docs/dev/seeding-and-demos.md)).
 
 ```json
 {
@@ -157,7 +159,7 @@ Health Assistant отслеживает **клинические события*
 
 ## 7. Система категорий — концепты `event_category`
 
-Каждый `ClinicalEventType` относится ровно к одной **категории** — `Concept` вида `event_category` (см. [TAXONOMY.md](../../docs/TAXONOMY.md)). Категории сидируются в пакете сидов репозитория, файл `items/concepts/concepts.json`:
+Каждый `ClinicalEventType` относится ровно к одной **категории** — `Concept` вида `event_category` (см. [TAXONOMY.md](../../../docs/dev/taxonomy.md)). Категории сидируются в пакете сидов репозитория, файл `items/concepts/concepts.json`:
 
 ```json
 {
@@ -243,7 +245,7 @@ events.category.{slug}.description → "Pregnancy, fertility, and..." / "Εγκ�
 
 ## 12. Эндпоинты (сводка)
 
-Полный REST-контракт описан в [API.md](../../docs/API.md). Ключевые эндпоинты:
+Полный REST-контракт описан в [API.md](../../../docs/dev/api.md). Ключевые эндпоинты:
 
 | Method | Path | Назначение |
 |---|---|---|
@@ -258,8 +260,8 @@ events.category.{slug}.description → "Pregnancy, fertility, and..." / "Εγκ�
 
 ## См. также
 
-- [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) — как клинические события вписываются в общую модель данных.
-- [SEEDING_AND_DEMOS.md](../../docs/SEEDING_AND_DEMOS.md) — конвейер сидирования (clinical_event_types — этап 5).
-- [TAXONOMY.md](../../docs/TAXONOMY.md) — система концептов и рёбер, частью которой являются категории.
-- [API.md](../../docs/API.md) — полное справочное руководство по REST API.
-- [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md) — клинические события представлены как ресурсы FHIR `Condition`.
+- [ARCHITECTURE.md](../../../docs/dev/architecture.md) — как клинические события вписываются в общую модель данных.
+- [SEEDING_AND_DEMOS.md](../../../docs/dev/seeding-and-demos.md) — конвейер сидирования (clinical_event_types — этап 5).
+- [TAXONOMY.md](../../../docs/dev/taxonomy.md) — система концептов и рёбер, частью которой являются категории.
+- [API.md](../../../docs/dev/api.md) — полное справочное руководство по REST API.
+- [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md) — клинические события представлены как ресурсы FHIR `Condition`.

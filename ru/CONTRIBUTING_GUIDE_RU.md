@@ -1,5 +1,11 @@
 # Гайд по контрибуции в Health Assistant (RU)
 
+> **Правило веток для документации (обновлено под 0.18.2).**
+> В проекте вся документация в `main` и в PR в upstream ведётся на английском. Русские переводы документации хранятся отдельно в ветке `docs/ru` (реестр: [DOCUMENTATION_AUDIT_RU.md](./DOCUMENTATION_AUDIT_RU.md)). Код локализации и английские правки документации готовятся в `feat/ru-locale-upstream-0.18.2` и отдельной чистой PR-ветке от `upstream/main`. Удалённые репозитории: `gitlab` — Gitea `http://192.168.1.27:3000/ai.lab/health-assistant`, `origin` — форк GitHub `sam-dba/health-assistant`, `upstream` — `health-assistant-io/health-assistant`.
+
+
+> Актуальность под upstream 0.18.2 и полный реестр переводов: [Ревизия русских документов](DOCUMENTATION_AUDIT_RU.md).
+
 Практическая инструкция: как участвовать в разработке
 [health-assistant-io/health-assistant](https://github.com/health-assistant-io/health-assistant),
 как оформить Pull Request и когда контрибуция действительно имеет смысл.

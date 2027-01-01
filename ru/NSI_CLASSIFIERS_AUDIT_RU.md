@@ -1,5 +1,7 @@
 # Ревизия классификаторов Health Assistant на соответствие российской НСИ (ФР НСИ Минздрава)
 
+> Актуальность под upstream 0.18.2 и полный реестр переводов: [Ревизия русских документов](DOCUMENTATION_AUDIT_RU.md).
+
 - **Дата проверки:** 31 декабря 2026 г.
 - **Источник истины по НСИ:** официальный реестр [НСИ — Реестр справочников](https://nsi.rosminzdrav.ru/dictionaries), его паспорта `/dictionaries/<OID>/passport/latest` и официальный JSON-API `https://nsi.rosminzdrav.ru/api/searchDictionary` (параметр `query`), `/api/data` (параметры `identifier=<OID>`, `version=<точная версия>`, `page`, `size`, `sorting=REC_CODE`, `sortingDirection=ASC|DESC`).
 - **Проверяемые компоненты:** `health-assistant` (ветка `feat/ru-locale`) и `health-assistant-seeds` (пак `health-core-catalog` v1.0.2, закреплён в `backend/seed_bundle.lock.json` тегом `v2026.12.04.3`, commit `2048af273ee286480afddaed755c7c6403a53181`, digest `sha256:1b2f48d5…09`).

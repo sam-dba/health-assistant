@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [EXPORT_IMPORT.md](../../docs/EXPORT_IMPORT.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/user/export-import.md`](../../../docs/user/export-import.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **98,2%**).
 
 # Экспорт и импорт (резервная копия)
 
@@ -110,7 +112,7 @@ Health Assistant позволяет экспортировать и повтор
   - `Medication` ORM → FHIR `MedicationStatement`; `DoctorModel` → FHIR `Practitioner`.
   - Корректировки кардинальности для R4B: `Organization.type`, `DiagnosticReport.conclusionCode`/`presentedForm`/`category` оборачиваются в списки; `Observation.comment` → `note`; `MedicationStatement.timing.repeat.timeOfDay` дополняется до `HH:MM:SS`. (`Observation.interpretation` теперь хранится нативно как канонический список CodeableConcept `0..*` FHIR — колонка JSONB — поэтому экспорт выполняется как прямое прохождение; `Observation.component` также хранится и экспортируется нативно.)
 - Каждый экспортируемый ресурс содержит `meta.versionId`, `meta.lastUpdated`, `meta.source` и тег происхождения `meta.tag` (`{system: "https://healthassistant.local/fhir/export", code: "ha-export"}`).
-- При импорте каждая запись валидируется с помощью `fhir.resources.R4B.get_fhir_model_class(rt).model_validate(...)`; некорректные записи фиксируются как ошибки и пропускаются. Обрабатываются все 13 импортируемых типов ресурсов FHIR (`Patient`, `Observation`, `MedicationStatement`, `MedicationRequest`, `AllergyIntolerance`, `DiagnosticReport`, `Organization`, `Practitioner`, `Condition`, `Encounter`, `Device`, `Communication`, `Provenance`; `DocumentReference` намеренно пропускается при импорте с предупреждением, поскольку бинарное содержимое хранится в сопутствующем каталоге `documents/`). Фасад FHIR R4 в целом предоставляет 19 типов ресурсов — см. [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md).
+- При импорте каждая запись валидируется с помощью `fhir.resources.R4B.get_fhir_model_class(rt).model_validate(...)`; некорректные записи фиксируются как ошибки и пропускаются. Обрабатываются все 13 импортируемых типов ресурсов FHIR (`Patient`, `Observation`, `MedicationStatement`, `MedicationRequest`, `AllergyIntolerance`, `DiagnosticReport`, `Organization`, `Practitioner`, `Condition`, `Encounter`, `Device`, `Communication`, `Provenance`; `DocumentReference` намеренно пропускается при импорте с предупреждением, поскольку бинарное содержимое хранится в сопутствующем каталоге `documents/`). Фасад FHIR R4 в целом предоставляет 19 типов ресурсов — см. [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md).
 
 ---
 

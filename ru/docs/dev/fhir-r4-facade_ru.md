@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/fhir-r4-facade.md`](../../../docs/dev/fhir-r4-facade.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **99,3%**).
 
 # FHIR R4 Фасад — Руководство разработчика
 
@@ -40,7 +42,7 @@ FHIR-каноническими через проекции `to_fhir_dict()`. С
 client-credentials** — фасад является исключительно внешним интерфейсом взаимодействия,
 и фронтенд его не вызывает. Внешние системы получают токен через
 `POST /api/v1/oauth/token` (RFC 6749 §4.4) с SMART-on-FHIR скоупами;
-см. [API_LAYERS.md](../../docs/API_LAYERS.md) и
+см. [API_LAYERS.md](../../../docs/dev/api-layers.md) и
 [Authentication & SMART scopes](#authentication--smart-scopes). **Исключение:**
 `GET /metadata` не требует аутентификации согласно спецификации FHIR.
 
@@ -88,7 +90,7 @@ client-credentials** — фасад является исключительно 
 ## Аутентификация и области SMART
 
 Фасад — это **исключительно внешняя** поверхность взаимодействия (фронтенд никогда
-не обращается к нему — см. [API_LAYERS.md](../../docs/API_LAYERS.md)). Аутентификация — OAuth2
+не обращается к нему — см. [API_LAYERS.md](../../../docs/dev/api-layers.md)). Аутентификация — OAuth2
 **client-credentials** (RFC 6749 §4.4), grant для взаимодействия «машина-машина».
 
 ### Получение токена
@@ -154,7 +156,7 @@ Access token представляет собой JWT, содержащий `iss`
 | Ресурс | База данных | Примечания |
 |----------|-----------|-------|
 | `Patient` | `fhir_patients` | |
-| `Observation` | `fhir_observations` | Параметры поиска: `patient`, `code`, `date`, `status`, `category`, `value-quantity`, `value-concept` (биомаркеры STATE — токен-поиск по `valueCodeableConcept.coding[].code`), `value-string`, `component-code` (многокомпонентные панели). См. [STATE_BIOMARKERS.md](../../docs/STATE_BIOMARKERS.md). |
+| `Observation` | `fhir_observations` | Параметры поиска: `patient`, `code`, `date`, `status`, `category`, `value-quantity`, `value-concept` (биомаркеры STATE — токен-поиск по `valueCodeableConcept.coding[].code`), `value-string`, `component-code` (многокомпонентные панели). См. [STATE_BIOMARKERS.md](../../../docs/dev/state-biomarkers.md). |
 | `Condition` | `clinical_events` | Проецируется через `ClinicalEvent.to_fhir_condition_dict()`. Метаданные в JSONB не изменяются. |
 | `EpisodeOfCare` | `clinical_events` | Проецируется через `ClinicalEvent.to_fhir_episode_of_care_dict()` из **того же ряда**, что и Condition. `Condition` = факт диагноза; `EpisodeOfCare` = лонгитюдный вид (статус, период, список диагнозов). |
 | `Encounter` | `examinations` | Проецируется через `ExaminationModel.to_fhir_dict()`. Статус по умолчанию `finished`, класс `AMB`. |

@@ -1,8 +1,18 @@
-> Русский перевод; оригинал: [ARCHITECTURE.md](../../docs/ARCHITECTURE.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/architecture.md`](../../../docs/dev/architecture.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален с оговорками (оригинал частично обновлён)** (сходство текста оригинала с редакцией базы `a71223f4`: **94,2%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело перевода соответствует прежней редакции; ниже перечислены изменения разделов оригинала в 0.18.2.
+
+- Прежний путь оригинала: `docs/ARCHITECTURE.md` → текущий путь: `docs/dev/architecture.md`.
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **94,2%**.
+- Для точного содержания этих разделов используйте английский оригинал: [`docs/dev/architecture.md`](../../../docs/dev/architecture.md).
 
 # Health Assistant — Техническая архитектура
 
-Health Assistant — это self-hosted open-source-платформа для централизации данных о здоровье и медицинских записях. В данном документе описана техническая архитектура: бэкенд на FastAPI, модель данных PostgreSQL + TimescaleDB, слой хранения HL7 FHIR R4 с движком биомаркеров, конвейер обработки AI/OCR и фронтенд на React. Таблица технологического стека находится в [README](../../README.md#tech-stack).
+Health Assistant — это self-hosted open-source-платформа для централизации данных о здоровье и медицинских записях. В данном документе описана техническая архитектура: бэкенд на FastAPI, модель данных PostgreSQL + TimescaleDB, слой хранения HL7 FHIR R4 с движком биомаркеров, конвейер обработки AI/OCR и фронтенд на React. Таблица технологического стека находится в [README](../../../README.md).
 
 ## Диаграмма системы
 
@@ -54,19 +64,19 @@ core/
 - **users**: Идентификация и аутентификация (id, tenant_id, email, role, settings)
 - **fhir_organizations**: Иерархическая группировка (id, tenant_id, name, org_type, part_of_id, created_at, updated_at, deleted_at)
 - **fhir_patients**: Клинические профили (id, tenant_id, user_id, name, gender, birth_date, mrn)
-- **clinical_event_types**: Шаблон для конкретных health journey. Содержит `metadata_schema` для динамического рендеринга полей, `schedule_kind` для рендеринга календаря и NOT NULL `category_concept_id` FK → `concepts.id` (event_category). См. [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md) для JSON-схемы сидирования и справочника полей.
-- **clinical_events**: Долгосрочные health journey (patient_id, type_id, status, `event_metadata`). Эпизоды хранятся в дочерней таблице `clinical_event_occurrences` (прежний JSONB-столбец `occurrences` удалён — единый источник истины). См. [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md).
+- **clinical_event_types**: Шаблон для конкретных health journey. Содержит `metadata_schema` для динамического рендеринга полей, `schedule_kind` для рендеринга календаря и NOT NULL `category_concept_id` FK → `concepts.id` (event_category). См. [CLINICAL_EVENTS.md](../../../docs/dev/clinical-events.md) для JSON-схемы сидирования и справочника полей.
+- **clinical_events**: Долгосрочные health journey (patient_id, type_id, status, `event_metadata`). Эпизоды хранятся в дочерней таблице `clinical_event_occurrences` (прежний JSONB-столбец `occurrences` удалён — единый источник истины). См. [CLINICAL_EVENTS.md](../../../docs/dev/clinical-events.md).
 - **event_examination_links**: Связь «многие-ко-многим» между событиями и осмотрами с клиническим обоснованием.
 - **examinations**: Контейнеры клинических визитов (id, patient_id, organization_id, examination_date, notes, patient_notes, `category_concept_id` FK → `concepts.id`)
 - **doctors**: Профили команды ухода (id, tenant_id, user_id, name, `specialty_concept_id` FK → `concepts.id`, license_number, contact_info)
 - **documents**: Учёт файлов (id, owner_id, filename, file_path, status, progress, extracted_text, entities, `category_concept_id` FK → `concepts.id`)
 - **fhir_observations**: Биомаркеры/показатели (id, `patient_id` FK → `fhir_patients.id` ON DELETE CASCADE, `document_id` FK → `documents.id` ON DELETE SET NULL, biomarker_id, raw_value, normalized_value, relative_score, effective_datetime). Числовые результаты хранятся в `value_quantity`, свободный текст — в `value_string`, категориальные значения STATE-биомаркеров — в `value_codeableConcept`. Панели с несколькими состояниями используют `component[]`.
 - **units**: Умные единицы с логикой конвертации (id, symbol, quantity_type, conversion_multiplier)
-- **biomarker_definitions**: Глобальный каталог (id, slug, coding_system, code, name, aliases, preferred_unit_id, `class_concept_id` FK → `concepts.id`, дискриминатор `value_type` `quantity|state`, `supports_multi_state` для панелей component[]). STATE-биомаркеры имеют связующую таблицу `allowed_states` с флагами `is_normal`. См. [STATE_BIOMARKERS.md](../../docs/STATE_BIOMARKERS.md).
+- **biomarker_definitions**: Глобальный каталог (id, slug, coding_system, code, name, aliases, preferred_unit_id, `class_concept_id` FK → `concepts.id`, дискриминатор `value_type` `quantity|state`, `supports_multi_state` для панелей component[]). STATE-биомаркеры имеют связующую таблицу `allowed_states` с флагами `is_normal`. См. [STATE_BIOMARKERS.md](../../../docs/dev/state-biomarkers.md).
 - **biomarker_states**: Универсальный каталог категориальных значений биомаркеров (Positive/Negative/Detected/...) на основе HL7 v3-ObservationInterpretation, SNOMED CT и FHIR DataAbsentReason. Ссылается из STATE-биомаркеров через `biomarker_allowed_states`.
 - **laboratories**: Учёт источников лабораторных отчётов (id, name, location)
 - **telemetry_data**: Гипертаблица TimescaleDB в длинном формате — одна строка на `(timestamp, device, slug)` с `value` + `unit`, составной PK `(id, timestamp)`, `tenant_id`/`patient_id` NOT NULL. Новый метрический показатель — это только добавление строки (`BiomarkerDefinition.is_telemetry`), никогда DDL. Агрегатная лестница (`telemetry_hourly`/`_daily`/`_monthly`, realtime, 7-дневные чанки, политики refresh + 2-летний retention) создаётся один раз миграцией `0002_telemetry`.
-- **concepts** + **concept_kind_tags** + **concept_edges**: единая многоуровневая таксономия / граф знаний, классифицирующая все перечисленные выше сущности. Одна концепция несёт несколько доменных тегов (напр. "Blood Laboratory" — это одновременно категория осмотра, класс биомаркера и категория документа). См. [TAXONOMY.md](../../docs/TAXONOMY.md).
+- **concepts** + **concept_kind_tags** + **concept_edges**: единая многоуровневая таксономия / граф знаний, классифицирующая все перечисленные выше сущности. Одна концепция несёт несколько доменных тегов (напр. "Blood Laboratory" — это одновременно категория осмотра, класс биомаркера и категория документа). См. [TAXONOMY.md](../../../docs/dev/taxonomy.md).
 
 - **notification_triggers**: Правила планирования напоминаний TIME/RECURRING (приём лекарств / осмотр). `TriggerType.EVENT` и устаревший хук `biomarker_update` были удалены (используйте движок правил ниже).
 - **notifications**: Неизменяемое событие **уведомления** (1 строка на каждое срабатывание). Source/category/severity/type, title/body/payload, nullable `patient_id`/`tenant_id` для системных рассылок, опциональные `communication_id` + `trigger_id`.
@@ -159,7 +169,7 @@ shape) и подпуть пакета `react-grid-layout/legacy`. Устарев
   ревизия, которая больше не существует. Такие базы данных отклоняются
   preflight-проверкой в `alembic/env.py` с указанием поддерживаемых путей
   (новая установка, либо резервная копия и восстановление в новую базу pg16) — см.
-  [INSTALL.md → Обновление с v0.8.0](../../docs/INSTALL.md#upgrading-from-v080).
+  [INSTALL.md → Обновление с v0.8.0](../../../docs/user/install.md#upgrading-from-v080).
 
 #### Заметки о миграциях (новые сверху)
 
@@ -273,10 +283,10 @@ FK `task_type_id`, устаревшие строки engine-task удалены)
 Проект следует стандарту **HL7 FHIR**, но расширяет его высокопроизводительным **Biomarker Engine**:
 - **Patient**: демографические и административные данные.
 - **Observation**: основная модель для биомаркеров. Связана с **BiomarkerDefinition** для стандартизированной идентификации.
-- **Динамическая онтология**: приложение использует модульную систему клинической онтологии. Вместо жёсткого кодирования маппингов LOINC в Python администраторы могут импортировать обширные пользовательские каталоги (например, официальный Open Source Community Catalog через JSON). Все определения биомаркеров указывают точный Enum `CodingSystem` (например, `LOINC`, `SNOMED`, `CUSTOM`), что позволяет выполнять точную сериализацию FHIR JSON, пригодную для обеспечения внешнего взаимодействия. (См. [Ontology Catalog Schema](../../docs/ONTOLOGY_CATALOG.md))
+- **Динамическая онтология**: приложение использует модульную систему клинической онтологии. Вместо жёсткого кодирования маппингов LOINC в Python администраторы могут импортировать обширные пользовательские каталоги (например, официальный Open Source Community Catalog через JSON). Все определения биомаркеров указывают точный Enum `CodingSystem` (например, `LOINC`, `SNOMED`, `CUSTOM`), что позволяет выполнять точную сериализацию FHIR JSON, пригодную для обеспечения внешнего взаимодействия. (См. [Ontology Catalog Schema](../../../docs/dev/ontology-catalog.md))
 - **Нормализованное значение**: все измерения автоматически конвертируются в «единицу системы» с использованием множителей, управляемых базой данных, что обеспечивает плавные лонгитудинальные графики между различными лабораториями.
 - **Относительный балл (0.0 - 1.0)**: отражает положение результата в пределах референсного диапазона конкретной лаборатории, что позволяет проводить анализ тенденций, независимый от лаборатории.
-- **Клиническая группировка**: биомаркеры организованы в **панели** (например, Lipid Panel, CBC) через концепты `biomarker_panel`, связанные через `MEMBER_OF` `concept_edges` — см. [TAXONOMY.md](../../docs/TAXONOMY.md).
+- **Клиническая группировка**: биомаркеры организованы в **панели** (например, Lipid Panel, CBC) через концепты `biomarker_panel`, связанные через `MEMBER_OF` `concept_edges` — см. [TAXONOMY.md](../../../docs/dev/taxonomy.md).
 
 ### Реестр каталогов и междоменный граф знаний (`app/catalogs/`)
 
@@ -298,12 +308,12 @@ Health Assistant заполняет разрыв между разрозненн
 - **Health journey**: события представляют health journey (например, беременность 9 месяцев или ортодонтическое лечение 2 года), охватывающий несколько осмотров.
 - **Категоризированный опыт**: health journey группируются по клиническим категориям (Reproductive, Acute & Chronic, Routine и др.) со специализированными вкладками UI для фильтрации.
 - **UI на основе схем**: вместо жёстко закодированной логики каждый тип health journey использует гибкую **схему метаданных JSONB**. Фронтенд динамически рендерит корректные поля ввода (числовые метрики, временные поля, булевы флаги) на основе этого шаблона.
-- **Эпизоды/Случаи**: позволяют отслеживать конкретные моменты времени в рамках health journey (например, конкретную мигрень в рамках health journey хронической боли) с логированием времени и интенсивности с высокой точностью. См. [CLINICAL_EVENTS.md § Occurrences](../../docs/CLINICAL_EVENTS.md#9-occurrences-point-in-time-episodes).
+- **Эпизоды/Случаи**: позволяют отслеживать конкретные моменты времени в рамках health journey (например, конкретную мигрень в рамках health journey хронической боли) с логированием времени и интенсивности с высокой точностью. См. [CLINICAL_EVENTS.md § Occurrences](../../../docs/dev/clinical-events.md#9-occurrences-point-in-time-episodes).
 - **Картирование ассоциаций**: осмотры связываются с health journey с помощью поля `reason`, предоставляя клинический контекст того, как конкретный визит способствовал достижению общей цели здоровья.
 
 ## Система уведомлений
 
-Унифицированная система уведомлений платформы — это многоисточниковая, многополучательная, многоканальная, ролево-осведомлённая платформа с доставкой в реальном времени. См. [NOTIFICATION_SYSTEM.md](../../docs/NOTIFICATION_SYSTEM.md) для полной архитектуры.
+Унифицированная система уведомлений платформы — это многоисточниковая, многополучательная, многоканальная, ролево-осведомлённая платформа с доставкой в реальном времени. См. [NOTIFICATION_SYSTEM.md](../../../docs/dev/notification-system.md) для полной архитектуры.
 
 - **Модель fan-out** (в стиле GitHub/Slack): одна неизменяемая строка события `Notification` → N строк состояния входящих `NotificationRecipient` → N строк журнала доставки по каналам `NotificationDelivery`. Единственный API `notification_service.emit()` — точка входа, которую вызывает каждый источник.
 - **Многоисточниковость**: SCHEDULED (напоминания по расписанию), RULE (событийные пороги биомаркеров), AGENT (предложения «человек в контуре»), INTEGRATION (результаты синхронизации), CLINICAL (жизненный цикл клинических событий), SYSTEM (рассылки администраторов).
@@ -316,7 +326,7 @@ Health Assistant заполняет разрыв между разрозненн
 
 ## AI / OCR Processing Pipeline
 
-Health Assistant использует унифицированную, не зависящую от провайдера архитектуру ИИ. Для глубокого погружения в дизайн и способы расширения см. [AI_SYSTEM.md](../../docs/AI_SYSTEM.md).
+Health Assistant использует унифицированную, не зависящую от провайдера архитектуру ИИ. Для глубокого погружения в дизайн и способы расширения см. [AI_SYSTEM.md](../../../docs/user/ai-system.md).
 
 1. **Ингест**: файл безопасно сохраняется и ставится в очередь фоновой задачи.
 2. **Разрешение модели**: `AIProviderService` определяет активную модель для задачи (OCR/NLP) на основе конфигураций в БД и правил мультитенантности.
@@ -370,11 +380,11 @@ Health Assistant также **выступает** в роли соответс�
 
 **Provenance при записи**: каждый `POST`/`PUT`/`DELETE` фасада записывает `Provenance`, ссылающийся на затронутый ресурс (best-effort — никогда не прерывает родительскую запись при сбое Provenance). Агенты — это OAuth-клиент (API-токены несут `client_id`; отображение агента — `OAuth Client: <client_id>`) или интеграция.
 
-**Аутентификация (только внешняя)**: фасад является публичной поверхностью взаимодействия и аутентифицирует внешние системы через OAuth2 **client-credentials** grant (`POST /api/v1/oauth/token`, RFC 6749 §4.4) с **SMART-on-FHIR scopes**. Клиенты, управляемые администратором (`POST /api/v1/oauth/clients` — UI администратора «API Clients»), привязаны к тенанту и несут выданные scopes; каждое CRUD-взаимодействие контролируется по scopes через `require_fhir_scopes` (чтение и запись для каждого ресурса), а клиенты со scope `patient/` ограничены compartment'ом своего привязанного пациента. Discovery по `GET /.well-known/smart-configuration` + расширение SMART в CapabilityStatement `rest.security`. **Сессионные JWT (фронтенд) отклоняются на фасаде; API-токены отклоняются на доменном REST API** — см. [API_LAYERS.md](../../docs/API_LAYERS.md). Интерактивный OAuth2 *authorize* flow (контекст `user/`, `launch`) — это roadmap Stage-4; на данный момент фасад обслуживает backend-сервисные потоки через client-credentials.
+**Аутентификация (только внешняя)**: фасад является публичной поверхностью взаимодействия и аутентифицирует внешние системы через OAuth2 **client-credentials** grant (`POST /api/v1/oauth/token`, RFC 6749 §4.4) с **SMART-on-FHIR scopes**. Клиенты, управляемые администратором (`POST /api/v1/oauth/clients` — UI администратора «API Clients»), привязаны к тенанту и несут выданные scopes; каждое CRUD-взаимодействие контролируется по scopes через `require_fhir_scopes` (чтение и запись для каждого ресурса), а клиенты со scope `patient/` ограничены compartment'ом своего привязанного пациента. Discovery по `GET /.well-known/smart-configuration` + расширение SMART в CapabilityStatement `rest.security`. **Сессионные JWT (фронтенд) отклоняются на фасаде; API-токены отклоняются на доменном REST API** — см. [API_LAYERS.md](../../../docs/dev/api-layers.md). Интерактивный OAuth2 *authorize* flow (контекст `user/`, `launch`) — это roadmap Stage-4; на данный момент фасад обслуживает backend-сервисные потоки через client-credentials.
 
 **Формат ошибок**: каждый ответ с ошибкой — это FHIR-ресурс `OperationOutcome` с блоками `issue[]` (severity, code, diagnostics). Существующий глобальный обработчик исключений по-прежнему оборачивает неожиданные 500 с correlation id; специфичные для фасада ошибки маппятся на 400/404/405/410 с телом OperationOutcome.
 
-Руководство разработчика: [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md).
+Руководство разработчика: [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md).
 
 ## Архитектура фронтенда
 
@@ -413,7 +423,7 @@ Health Assistant также **выступает** в роли соответс�
 - **FastAPI**: Основной API-сервис.
 - **React**: Раздаётся через Vite в разработке / Nginx в production.
 
-Варианты развёртывания (автономный с встроенным гейтвеем vs. собственный прокси), TLS и чек-лист безопасности: [INSTALL.md](../../docs/INSTALL.md).
+Варианты развёртывания (автономный с встроенным гейтвеем vs. собственный прокси), TLS и чек-лист безопасности: [INSTALL.md](../../../docs/user/install.md).
 
 ## HTTP-поверхность безопасности (ограничение частоты + заголовки)
 

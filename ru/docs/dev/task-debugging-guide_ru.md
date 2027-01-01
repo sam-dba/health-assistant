@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [TASK_DEBUGGING_GUIDE.md](../../docs/TASK_DEBUGGING_GUIDE.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/task-debugging-guide.md`](../../../docs/dev/task-debugging-guide.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **98,9%**).
 
 # Health Assistant — руководство по отладке задач
 
@@ -11,7 +13,7 @@
 **Реализация:** `backend/app/workers/task_logger.py`, `backend/app/workers/ai_tasks.py`
 
 > Конвейер AI/OCR выполняется в воркерах Celery (отдельный процесс от приложения
-> FastAPI — см. [DEVELOPMENT.md](../../docs/DEVELOPMENT.md)). Зависшая задача — почти всегда
+> FastAPI — см. [DEVELOPMENT.md](../../../docs/dev/development.md)). Зависшая задача — почти всегда
 > одно из: воркер упал, внешний провайдер OCR/LLM недоступен, исходный файл
 > отсутствует на диске, либо конфигурация AI привязана неверно. В этом руководстве
 > разбираются все четыре случая.
@@ -24,7 +26,7 @@
 проходит путь `uploaded → processing → completed|failed`, а осмотр
 проходит фазы извлечения. Полная машина состояний, со словарём фаз
 и значениями прогресса, описана в
-[EXTRACTION_PIPELINE.md §8](../../docs/EXTRACTION_PIPELINE.md#8-status-progress-and-observability).
+[EXTRACTION_PIPELINE.md §8](../../../docs/dev/extraction-pipeline.md#8-status-progress-and-observability).
 
 ```mermaid
 stateDiagram-v2
@@ -167,7 +169,7 @@ curl -s http://localhost:8000/api/v1/ai-config/default-for-task/nlp \
 
 Если `provider` равен `null` или `is_active: false`, настройте его через
 `/ai-config/providers` + `/ai-config/task-assignments` (или админ-страницу
-AI Configuration). См. [AI_SYSTEM.md](../../docs/AI_SYSTEM.md).
+AI Configuration). См. [AI_SYSTEM.md](../../../docs/user/ai-system.md).
 
 ---
 
@@ -302,10 +304,10 @@ LIMIT 50;
 
 ## См. также
 
-- [API.md → Operations](../../docs/API.md#operations) — справочник маршрутов `/task-monitor/*`
-- [AI_SYSTEM.md](../../docs/AI_SYSTEM.md) — фабрика провайдеров ИИ + конвейер OCR/NLP
-- [DEVELOPMENT.md](../../docs/DEVELOPMENT.md) — запуск полного dev-стека (API + воркер + beat)
-- [SEEDING_AND_DEMOS.md](../../docs/SEEDING_AND_DEMOS.md) — детерминированные демо-данные
+- [API.md → Operations](../../../docs/dev/api.md#operations) — справочник маршрутов `/task-monitor/*`
+- [AI_SYSTEM.md](../../../docs/user/ai-system.md) — фабрика провайдеров ИИ + конвейер OCR/NLP
+- [DEVELOPMENT.md](../../../docs/dev/development.md) — запуск полного dev-стека (API + воркер + beat)
+- [SEEDING_AND_DEMOS.md](../../../docs/dev/seeding-and-demos.md) — детерминированные демо-данные
 
 ---
 

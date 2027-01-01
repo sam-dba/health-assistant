@@ -1,5 +1,7 @@
 # Ревизия локализации интерфейса Health Assistant (русская локаль `ru`)
 
+> Актуальность под upstream 0.18.2 и полный реестр переводов: [Ревизия русских документов](DOCUMENTATION_AUDIT_RU.md).
+
 > **Дополнение для ветки `feat/ru-locale-upstream-0.18.2` (слияние с GitHub `upstream/main` 0.18.2, проверка 01.01.2027):**
 > Ниже в отчёте приведены числа и статус состояния **до** слияния (`feat/ru-locale` на базе `0.14.0-rc.2`, `en` 3399 / `ru` 3423 листовых ключа). После слияния с апстримом `0.18.2` (`en` = **4671** листовой ключ; апстрим принёс +1303 новых ключа и −20 удалённых) словари 7 локалей повторно синхронизированы:
 > - Конфликтные TSX-компоненты, которые апстрим уже сам локализовал в 0.18.x (`AgentSettings`, `SetupLayout`, `DerivedStep`, `OAuthClients` и др.), переключены на **ключи апстрима** (`admin.agent_*`, `setup.progress_complete`, `setup.step_*`, `admin.oauth_bound_patient`) с новой разметкой апстрима — 11 дублирующих наших ключей удалены, как и ссылка на наш дубль `admin.oauth_bound_patient_label`.
@@ -9,7 +11,7 @@
 
 - **Дата проверки и исправлений:** 31 декабря 2026 г.
 - **Репозиторий:** `health-assistant`, ветка `feat/ru-locale`, исходный коммит `3f22aeaa` («feat(i18n): add Russian (ru) interface language»), базовая ветка локализации по умолчанию — коммит `29f317f7` («English default and saved preference wins»).
-- **Связанные документы:** [NSI_CLASSIFIERS_AUDIT_RU.md](./NSI_CLASSIFIERS_AUDIT_RU.md) (классификаторы и коды справочников) и [USER_GUIDE_AND_DEPLOYMENT_RU.md](./USER_GUIDE_AND_DEPLOYMENT_RU.md) (учебник по запуску, `.env` и работе с приложением).
+- **Связанные документы:** [NSI_CLASSIFIERS_AUDIT_RU.md](NSI_CLASSIFIERS_AUDIT_RU.md) (классификаторы и коды справочников) и [USER_GUIDE_AND_DEPLOYMENT_RU.md](USER_GUIDE_AND_DEPLOYMENT_RU.md) (учебник по запуску, `.env` и работе с приложением).
 
 ---
 

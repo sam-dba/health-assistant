@@ -1,4 +1,16 @@
-> Русский перевод; оригинал: [API.md](../../docs/API.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/api.md`](../../../docs/dev/api.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **требует полной переработки новых фрагментов (оригинал существенно изменён)** (сходство текста оригинала с редакцией базы `a71223f4`: **83,5%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело ниже — перевод прежней редакции. Перед использованием сверяйте перечисленные ниже изменения с английским оригиналом.
+
+- Прежний путь оригинала: `docs/API.md` → текущий путь: `docs/dev/api.md`.
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **83,5%**.
+- Новые или переименованные заголовки разделов оригинала (10): «`me/api-tokens` — scoped personal access tokens»; «`integration-principals` — scoped service identities»; «`me` and `users` — identity and user administration»; «Per-tenant SSO config — `/admin/tenants/{tenant_id}/sso`»; «SCIM tokens — `/admin/tenants/{tenant_id}/scim-tokens`»; «`auth/sso` — per-tenant OIDC sign-in»; «`scim/v2` — SCIM 2.0 directory surface»; «CGM analytics»; «`ai` — provider/model/task-assignment CRUD»; «`chat` — chatbot, Magic Fill, HITL, transcription».
+- Удалённые или переименованные прежние заголовки оригинала (9): «`me/api-tokens` — scoped personal access tokens (Program Phase 12C2B)»; «`integration-principals` — scoped service identities (Program Phase 13)»; «`users`»; «Per-tenant SSO config (Program Phase 12B) — `/admin/tenants/{tenant_id}/sso`»; «SCIM tokens (Program Phase 12B) — `/admin/tenants/{tenant_id}/scim-tokens`»; «`auth/sso` — per-tenant OIDC sign-in (Program Phase 12B)»; «`scim/v2` — SCIM 2.0 directory surface (Program Phase 12B)»; «`ai-config` — provider/model/task-assignment CRUD»; «`ai-assistance` — chatbot, Magic Fill, HITL, transcription».
+- Для точного содержания этих разделов используйте английский оригинал: [`docs/dev/api.md`](../../../docs/dev/api.md).
 
 # Health Assistant — справочник REST API
 
@@ -11,13 +23,13 @@ REST API Health Assistant предоставляет клинический и �
 
 > **Внешним интеграторам:** этот роутер **не** является публичным API. Он
 > возвращает JSON в формате ORM и предназначен только для встроенных клиентов.
-> Для интеграции внешней системы используйте [FHIR R4 фасад](../../docs/FHIR_R4_FACADE.md)
+> Для интеграции внешней системы используйте [FHIR R4 фасад](../../../docs/dev/fhir-r4-facade.md)
 > (`/api/v1/fhir/R4/*`) с OAuth2 client-credentials + SMART-on-FHIR scopes
-> — см. [API Access Layers](../../docs/API_LAYERS.md) для руководства по выбору.
+> — см. [API Access Layers](../../../docs/dev/api-layers.md) для руководства по выбору.
 
 **Base URL:** `http://localhost:8000/api/v1`
 **Интерактивная документация (при запуске):** `http://localhost:8000/docs` (Swagger) и `http://localhost:8000/redoc`
-**Поверхность взаимодействия FHIR R4:** `/api/v1/fhir/R4/*` — см. [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md)
+**Поверхность взаимодействия FHIR R4:** `/api/v1/fhir/R4/*` — см. [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md)
 
 > В данном справочнике описаны все модули роутеров, смонтированные в
 > `backend/app/api/v1/endpoints/`. Каждый раздел соответствует тегу/группировке FastAPI.
@@ -49,7 +61,7 @@ REST API Health Assistant предоставляет клинический и �
 > Модель безопасности по поверхностям (какие эндпоинты публичные,
 > семантика cookie/CSRF, классы пользовательских клиентов, включая
 > учётные данные устройства/машины для HMAC-интеграций, и известные
-> пробелы) зафиксированы в [SECURITY.md](../../SECURITY.md).
+> пробелы) зафиксированы в [SECURITY.md](../../../SECURITY.md).
 
 ### JWT
 
@@ -112,7 +124,7 @@ session (session/api/invite/download), а `HA_REFRESH_KEY` — только то
 секреты на диске и никогда ничего не подписывает. Серверы должны задать
 все три через env (слабые/отсутствующие/общие значения не позволяют
 запуститься) — см. примечание о разделении ключей в
-[INSTALL.md](../../docs/INSTALL.md#security-checklist).
+[INSTALL.md](../../../docs/user/install.md#security-checklist).
 
 ### Ограничение по тенанту и пациенту
 
@@ -122,9 +134,9 @@ session (session/api/invite/download), а `HA_REFRESH_KEY` — только то
 вызовы возвращают `404` (а не `403`), чтобы не раскрывать существование
 строки в другом тенанте. Сознательное исключение — роль
 **`SYSTEM_ADMIN`**, обходящая фильтр тенанта (операторская
-видимость — см. [TENANCY_AND_USER_MANAGEMENT.md](../../docs/TENANCY_AND_USER_MANAGEMENT.md)).
+видимость — см. [TENANCY_AND_USER_MANAGEMENT.md](../../../docs/dev/tenancy-and-user-management.md)).
 
-Для эндпоинтов, привязанных к пациенту (всё, что принимает `patient_id`), вызывающая сторона с ролью `USER` должна дополнительно являться связанным пользователем данного пациента (`Patient.user_id == current_user.user_id`) или иметь **активное разрешение care-team** на этого пациента; `ADMIN` и `MANAGER` видят всех пациентов в своём тенанте (тенант с `manager_scope=assigned` ограничивает своих MANAGER только собственными пациентами + выданными разрешениями). Каноническая проверка — `check_patient_access` в `app/services/auth/access.py` — ранги разрешений: `read` < `write` < `admin`, и разрешение `read` никогда не покрывает операцию записи. См. [TENANCY_AND_USER_MANAGEMENT.md §2b](../../docs/TENANCY_AND_USER_MANAGEMENT.md).
+Для эндпоинтов, привязанных к пациенту (всё, что принимает `patient_id`), вызывающая сторона с ролью `USER` должна дополнительно являться связанным пользователем данного пациента (`Patient.user_id == current_user.user_id`) или иметь **активное разрешение care-team** на этого пациента; `ADMIN` и `MANAGER` видят всех пациентов в своём тенанте (тенант с `manager_scope=assigned` ограничивает своих MANAGER только собственными пациентами + выданными разрешениями). Каноническая проверка — `check_patient_access` в `app/services/auth/access.py` — ранги разрешений: `read` < `write` < `admin`, и разрешение `read` никогда не покрывает операцию записи. См. [TENANCY_AND_USER_MANAGEMENT.md §2b](../../../docs/dev/tenancy-and-user-management.md).
 
 ### Ограничение частоты запросов
 
@@ -312,7 +324,7 @@ Step-up с passkey (аутентифицированный; любое закр�
 }
 ```
 
-Полный процесс приглашения и начальной настройки, а также примеры curl, см. в [TENANCY_AND_USER_MANAGEMENT.md](../../docs/TENANCY_AND_USER_MANAGEMENT.md).
+Полный процесс приглашения и начальной настройки, а также примеры curl, см. в [TENANCY_AND_USER_MANAGEMENT.md](../../../docs/dev/tenancy-and-user-management.md).
 
 ### `oauth` — аутентификация клиентов FHIR-фасада (OAuth2 + SMART)
 
@@ -322,7 +334,7 @@ Step-up с passkey (аутентифицированный; любое закр�
 «API Clients» в Admin или `POST /oauth/clients`); затем внешняя система
 обменивает свои учётные данные на кратковременный access token и передаёт
 его как Bearer в адрес фасада. Доменный REST API выше **не** принимает
-эти токены — см. [API Access Layers](../../docs/API_LAYERS.md).
+эти токены — см. [API Access Layers](../../../docs/dev/api-layers.md).
 
 | Method | Path | Auth | Body / Query | Response | Notes |
 |---|---|---|---|---|---|
@@ -341,7 +353,7 @@ Stage-4); `resource` — любой зарегистрированный тип 
 `permission` — `read`/`write`/`*`. Примеры: `system/Observation.read`,
 `system/*.*`, `patient/Condition.read`. Для чтения/поиска требуется scope
 `.read`; для создания/обновления/удаления — `.write`. Полная модель scope
-и правила patient-компартамента — см. [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md).
+и правила patient-компартамента — см. [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md).
 
 Выпуск токена:
 
@@ -520,7 +532,7 @@ curl -s -X POST "http://localhost:8000/api/v1/integrations/instance/$INTEGRATION
 #     "dropped_invalid": 0, "status": "ACTIVE", "last_synced_at": "..." }
 ```
 
-Для провайдеров на основе OAuth (Garmin, Withings, Apple Health) замените шаги 3–4 на поток OAuth start/callback — см. [INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md).
+Для провайдеров на основе OAuth (Garmin, Withings, Apple Health) замените шаги 3–4 на поток OAuth start/callback — см. [INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md).
 
 ### Flow 6 — Экспорт полной записи пациента и повторный импорт
 
@@ -554,7 +566,7 @@ curl -s -X POST http://localhost:8000/api/v1/import/backup \
   -F "file=@backup.zip" | jq
 ```
 
-См. [EXPORT_IMPORT.md](../../docs/EXPORT_IMPORT.md) для деталей формата, областей видимости и переназначения id между тенантами.
+См. [EXPORT_IMPORT.md](../../../docs/user/export-import.md) для деталей формата, областей видимости и переназначения id между тенантами.
 
 ---
 
@@ -899,7 +911,7 @@ reason, grantee_label}`. Break-glass никогда не является гра
 
 ### `examinations` — осмотры
 
-Контейнер для осмотров. Содержит документы, наблюдения, препараты, врачей, концепт категории, организацию и ссылки на события. Доступ пациента обеспечивается через `check_examination_access` (цепочка через `check_patient_access`; см. [write hooks](../../docs/dev/sdk/authoring-and-configuration.md#clinical-events--examinations-write-hooks)).
+Контейнер для осмотров. Содержит документы, наблюдения, препараты, врачей, концепт категории, организацию и ссылки на события. Доступ пациента обеспечивается через `check_examination_access` (цепочка через `check_patient_access`; см. [write hooks](../../../docs/dev/sdk/authoring-and-configuration.md#clinical-events--examinations-write-hooks)).
 Ответы включают два необязательных поля происхождения интеграции
 (`source_integration_id`, `external_id`), заполняемые только для записей,
 созданных синхронизацией интеграции.
@@ -938,7 +950,7 @@ reason, grantee_label}`. Break-glass никогда не является гра
 
 ### `clinical-events` — health journey и эпизоды
 
-> См. [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md) для схемы типа-шаблона
+> См. [CLINICAL_EVENTS.md](../../../docs/dev/clinical-events.md) для схемы типа-шаблона
 > (`schedule_kind`, `metadata_schema`, система категорий) и того, как экземпляры событий
 > отображаются в календаре.
 
@@ -952,7 +964,7 @@ reason, grantee_label}`. Break-glass никогда не является гра
 | `POST` | `/clinical-events/types/{type_id}/biomarkers` | `get_current_user` | `BiomarkerCorrelationCreate` | — | Привязать биомаркер (идемпотентно по паре). |
 | `DELETE` | `/clinical-events/types/{type_id}/biomarkers/{biomarker_id}` | `get_current_user` | — | `{message}` | Удалить связь. |
 
-**Экземпляры событий** (health journey); см. [write hooks](../../docs/dev/sdk/authoring-and-configuration.md#clinical-events--examinations-write-hooks)).
+**Экземпляры событий** (health journey); см. [write hooks](../../../docs/dev/sdk/authoring-and-configuration.md#clinical-events--examinations-write-hooks)).
 Ответы содержат два необязательных поля происхождения интеграции
 (`source_integration_id`, `external_id`), заполняемые только для записей,
 созданных синхронизацией интеграции.
@@ -1042,7 +1054,7 @@ FHIR: `GET /api/v1/fhir/R4/Immunization?patient={id}&date=&status=` возвра
 
 ### `notifications` — унифицированные уведомления из множества источников
 
-> См. [NOTIFICATION_SYSTEM.md](../../docs/NOTIFICATION_SYSTEM.md) для полной архитектуры (модель fan-out, разрешение целевых получателей, движок правил, real-time WS).
+> См. [NOTIFICATION_SYSTEM.md](../../../docs/dev/notification-system.md) для полной архитектуры (модель fan-out, разрешение целевых получателей, движок правил, real-time WS).
 
 | Метод | Путь | Аутентификация | Тело / Query | Ответ | Примечания |
 |---|---|---|---|---|---|
@@ -1208,7 +1220,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 ### `concepts` + `concept-edges` — единая таксономия / граф знаний
 
-> См. [TAXONOMY.md](../../docs/TAXONOMY.md) для полной модели таксономии.
+> См. [TAXONOMY.md](../../../docs/dev/taxonomy.md) для полной модели таксономии.
 > `ConceptService` — единственный автор записи концепций (журнал аудита + восстановление + RBAC +
 > инвариант области). Записи концепций направляются к нему через оба интерфейса — доменные
 > маршруты `/concepts` и общие маршруты `/catalogs/concept` (маршрут восстановления
@@ -1284,7 +1296,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 чтение доступно через `analytics` (web) и зафиксированный схемой под-API моста.
 Разделение телеметрии в TimescaleDB, реестр устройств, канонические единицы +
 происхождение и движок аномалий CAgg описаны в
-[TELEMETRY_AND_AGGREGATION.md](../../docs/TELEMETRY_AND_AGGREGATION.md).
+[TELEMETRY_AND_AGGREGATION.md](../../../docs/dev/telemetry-and-aggregation.md).
 
 | Метод | Путь | Аутентификация | Тело / Запрос | Ответ | Примечания |
 |---|---|---|---|---|---|
@@ -1296,7 +1308,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 ### `ai-config` — CRUD провайдеров/моделей/назначения задач
 
-> См. [AI_SYSTEM.md](../../docs/AI_SYSTEM.md) для фабрики, резолвинга моделей и
+> См. [AI_SYSTEM.md](../../../docs/user/ai-system.md) для фабрики, резолвинга моделей и
 > конфигурационной модели из 3 таблиц. Проверки области видимости
 > (`verify_provider_access` /
 > `verify_model_access` / `check_scope_access`) выполняются на каждой точке входа.
@@ -1336,7 +1348,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 ### `ai-assistance` — чат-бот, Magic Fill, HITL, транскрипция
 
-> Чат-бот работает в агентном режиме с жёстким барьером «человек в контуре»: ИИ предлагает действия через карточки задач, пользователь рассматривает их в модальном окне и явно подтверждает/отменяет/отклоняет. ИИ никогда не записывает клинические данные напрямую. См. [AI_SYSTEM.md](../../docs/AI_SYSTEM.md).
+> Чат-бот работает в агентном режиме с жёстким барьером «человек в контуре»: ИИ предлагает действия через карточки задач, пользователь рассматривает их в модальном окне и явно подтверждает/отменяет/отклоняет. ИИ никогда не записывает клинические данные напрямую. См. [AI_SYSTEM.md](../../../docs/user/ai-system.md).
 
 | Метод | Путь | Авторизация | Тело | Ответ | Примечания |
 |---|---|---|---|---|---|
@@ -1359,7 +1371,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 ## Интеграции
 
 Поверхность интеграций доступна по адресу `/api/v1/integrations/*` (см.
-[INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md) и [интеграционный SDK](../../docs/dev/sdk/overview.md) для создания
+[INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md) и [интеграционный SDK](../../../docs/dev/sdk/overview.md) для создания
 собственных провайдеров). Два **безтокенных** входящих маршрута доступны для внешних
 систем, не использующих JWT платформы.
 
@@ -1393,7 +1405,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 ### HITL-предложения (ревью + разрешение)
 
-Метод Approve валидирует payload по контрактной схеме kind, затем делегирует обработку серверному резолверу kind — `catalog_proposal_service.apply_proposal` для каталожных kind или каноническому клиническому сервису для четырёх kind записей пациента (`create_event`, `create_examination`, `add_medication`, `add_biomarker_to_examination`). См. [HITL proposals](../../docs/dev/sdk/authoring-and-configuration.md#hitl-proposals-human-review).
+Метод Approve валидирует payload по контрактной схеме kind, затем делегирует обработку серверному резолверу kind — `catalog_proposal_service.apply_proposal` для каталожных kind или каноническому клиническому сервису для четырёх kind записей пациента (`create_event`, `create_examination`, `add_medication`, `add_biomarker_to_examination`). См. [HITL proposals](../../../docs/dev/sdk/authoring-and-configuration.md#hitl-proposals-human-review).
 
 | Method | Path | Auth | Body / Query | Response | Notes |
 |---|---|---|---|---|---|
@@ -1416,7 +1428,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 | Метод | Путь | Авторизация | Тело | Ответ | Примечания |
 |---|---|---|---|---|---|
 | `POST` | `/integrations/{domain}/webhook/{integration_id}` | **Обязательная** HMAC через `webhook_secret` | Исходное тело запроса (≤40 МиБ) | `{message, metrics_synced}` | Заголовки подписи: `X-Webhook-Signature`, `X-Webhook-Signature-256`, `X-Hub-Signature-256` (GitHub; `sha256=<hex>` допустим). **Защита от повторного воспроизведения:** при наличии `X-Webhook-Timestamp` применяется каноническая схема с временной меткой (допуск ±5 мин); MAC только тела дедуплицируются через 10-минутный guard в Redis. Вызывает `provider.handle_webhook`, мапит наблюдения, разделяет телеметрию и FHIR, записывает `IntegrationSyncLog`, отправляет уведомления после синхронизации. |
-| `ANY` | `/integrations/{domain}/api/{integration_id}/{path:path}` | **Обязательная** HMAC через `api_secret` | Исходное тело запроса (≤40 МиБ) | определяется провайдером | Двусторонний API-прокси. Требует `X-Api-Signature` = HMAC-SHA256 от `METHOD\n<path>[?query]\n<timestamp>\n<raw_body>` **и** обязательный `X-Api-Timestamp` (допуск ±5 мин; без временной метки → 401). MAC покрывает **строку запроса**, поэтому параметры запроса нельзя подменить в перехваченном запросе. `GET /status` без подписи возвращает только `{status, server_time}` (зонд сопряжения + синхронизация часов); см. [типизированные ошибки](../../docs/dev/sdk/reference.md#the-bridge-error-vocabulary-bridgeerror)
+| `ANY` | `/integrations/{domain}/api/{integration_id}/{path:path}` | **Обязательная** HMAC через `api_secret` | Исходное тело запроса (≤40 МиБ) | определяется провайдером | Двусторонний API-прокси. Требует `X-Api-Signature` = HMAC-SHA256 от `METHOD\n<path>[?query]\n<timestamp>\n<raw_body>` **и** обязательный `X-Api-Timestamp` (допуск ±5 мин; без временной метки → 401). MAC покрывает **строку запроса**, поэтому параметры запроса нельзя подменить в перехваченном запросе. `GET /status` без подписи возвращает только `{status, server_time}` (зонд сопряжения + синхронизация часов); см. [типизированные ошибки](../../../docs/dev/sdk/reference.md#the-bridge-error-vocabulary-bridgeerror)
 для контракта действий уведомлений.
 
 ---
@@ -1452,7 +1464,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 ### `export`
 
-См. [EXPORT_IMPORT.md](../../docs/EXPORT_IMPORT.md) для полной спецификации формата/областей/восстановления.
+См. [EXPORT_IMPORT.md](../../../docs/user/export-import.md) для полной спецификации формата/областей/восстановления.
 
 | Метод | Путь | Аутентификация | Тело / Query | Ответ | Примечания |
 |---|---|---|---|---|---|
@@ -1498,7 +1510,7 @@ null» (Pydantic `model_fields_set`): у биомаркера `preferred_unit_id
 
 > **Только поверхность интероперабельности** — фронтенд использует доменные эндпоинты выше.
 > Канонический FHIR R4 для внешних систем, экспорта/импорта и SMART-on-FHIR.
-> См. [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md) для руководства разработчика.
+> См. [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md) для руководства разработчика.
 
 | Метод | Путь | Аутентификация | Примечания |
 |---|---|---|---|
@@ -1573,15 +1585,15 @@ Organization, Practitioner, Provenance (неизменяемый), а также
 
 ## См. также
 
-- [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md) — канонический интерфейс взаимодействия FHIR R4
-- [TENANCY_AND_USER_MANAGEMENT.md](../../docs/TENANCY_AND_USER_MANAGEMENT.md) — изоляция тенантов, RBAC, потоки приглашения/сидирования
-- [CLINICAL_EVENTS.md](../../docs/CLINICAL_EVENTS.md) — чертёж типов clinical-events + схема health journey
-- [NOTIFICATION_SYSTEM.md](../../docs/NOTIFICATION_SYSTEM.md) — единая модель рассылки уведомлений
-- [TELEMETRY_AND_AGGREGATION.md](../../docs/TELEMETRY_AND_AGGREGATION.md) — разделение телеметрии TimescaleDB + агрегация OHLC
-- [TAXONOMY.md](../../docs/TAXONOMY.md) — единая таксономия / граф знаний
-- [AI_SYSTEM.md](../../docs/AI_SYSTEM.md) — фабрика провайдеров AI, агентный чат, стена HITL
-- [INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md) — обнаружение интеграций; [набор документации SDK интеграций](../../docs/dev/sdk/overview.md) описывает SDK
-- [EXPORT_IMPORT.md](../../docs/EXPORT_IMPORT.md) — формат резервной копии / области / восстановление
+- [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md) — канонический интерфейс взаимодействия FHIR R4
+- [TENANCY_AND_USER_MANAGEMENT.md](../../../docs/dev/tenancy-and-user-management.md) — изоляция тенантов, RBAC, потоки приглашения/сидирования
+- [CLINICAL_EVENTS.md](../../../docs/dev/clinical-events.md) — чертёж типов clinical-events + схема health journey
+- [NOTIFICATION_SYSTEM.md](../../../docs/dev/notification-system.md) — единая модель рассылки уведомлений
+- [TELEMETRY_AND_AGGREGATION.md](../../../docs/dev/telemetry-and-aggregation.md) — разделение телеметрии TimescaleDB + агрегация OHLC
+- [TAXONOMY.md](../../../docs/dev/taxonomy.md) — единая таксономия / граф знаний
+- [AI_SYSTEM.md](../../../docs/user/ai-system.md) — фабрика провайдеров AI, агентный чат, стена HITL
+- [INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md) — обнаружение интеграций; [набор документации SDK интеграций](../../../docs/dev/sdk/overview.md) описывает SDK
+- [EXPORT_IMPORT.md](../../../docs/user/export-import.md) — формат резервной копии / области / восстановление
 
 При локальном запуске откройте **http://localhost:8000/docs** (Swagger UI) или
 **http://localhost:8000/redoc** для актуального рендеринга OpenAPI всех маршрутов,

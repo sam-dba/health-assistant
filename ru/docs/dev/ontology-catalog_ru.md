@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [ONTOLOGY_CATALOG.md](../../docs/ONTOLOGY_CATALOG.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/ontology-catalog.md`](../../../docs/dev/ontology-catalog.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **99,8%**).
 
 # Каталог клинической онтологии
 
@@ -6,7 +8,7 @@
 
 Каталоги можно импортировать через интерфейс **System Administration -> Clinical Ontology**, указав URL JSON-файла (например, raw-URL GitHub) или загрузив файл `.json` напрямую.
 
-> Определения биомаркеров, каталоги медикаментов, аллергий, вакцин, анатомии и концептов объединены под декларативным `CatalogRegistry` (`app/catalogs/`) с единым контрактом CRUD / доступ по уровням scope / поиска / FHIR / рёбер, доступным через мета-слой `/catalogs/{type}`, единым поиском (`GET /catalogs/search`) и междоменным графом знаний (`GET /catalogs/{type}/{id}/relations`). См. [ARCHITECTURE.md § Catalog Registry](../../docs/ARCHITECTURE.md#catalog-registry--cross-domain-knowledge-graph-appcatalogs) и [API.md § Catalogs & Search](../../docs/API.md). Описанный ниже процесс импорта остаётся основным путём для массового импорта определений биомаркеров LOINC.
+> Определения биомаркеров, каталоги медикаментов, аллергий, вакцин, анатомии и концептов объединены под декларативным `CatalogRegistry` (`app/catalogs/`) с единым контрактом CRUD / доступ по уровням scope / поиска / FHIR / рёбер, доступным через мета-слой `/catalogs/{type}`, единым поиском (`GET /catalogs/search`) и междоменным графом знаний (`GET /catalogs/{type}/{id}/relations`). См. [ARCHITECTURE.md § Catalog Registry](../../../docs/dev/architecture.md#catalog-registry--cross-domain-knowledge-graph-appcatalogs) и [API.md § Catalogs & Search](../../../docs/dev/api.md). Описанный ниже процесс импорта остаётся основным путём для массового импорта определений биомаркеров LOINC.
 
 ## Карта кода
 
@@ -123,13 +125,13 @@
   - `custom` (Для проприетарных кодов больниц или нестандартизированных метрик)
 - **`code`** (String, Optional): Точный идентификатор из `coding_system` (напр., `"2345-7"` для LOINC Glucose).
 - **`name`** (String, Required): Чистое отображаемое имя биомаркера.
-- **`class_concept_slug`** (String, Optional): Слаг **концепта** класса биомаркера (напр., `blood-laboratory`, `vital-signs`), разрешаемый в `biomarker_definitions.class_concept_id` (см. [TAXONOMY.md](../../docs/TAXONOMY.md)). Это единственный ключ класса, который принимает импорт — колонки свободного текста `category` нет, и перевод имён не выполняется; явное указание `class_concept_id` имеет приоритет над слагом.
+- **`class_concept_slug`** (String, Optional): Слаг **концепта** класса биомаркера (напр., `blood-laboratory`, `vital-signs`), разрешаемый в `biomarker_definitions.class_concept_id` (см. [TAXONOMY.md](../../../docs/dev/taxonomy.md)). Это единственный ключ класса, который принимает импорт — колонки свободного текста `category` нет, и перевод имён не выполняется; явное указание `class_concept_id` имеет приоритет над слагом.
 - **`preferred_unit_symbol`** (String, Optional): Значение `symbol` единицы измерения, определённой в массиве `units`, которую данный биомаркер должен использовать по умолчанию при отрисовке графиков.
 - **`aliases`** (Array of Strings, Optional): Синонимы или распространённые сокращения, используемые ИИ для сопоставления данных OCR с этим определением (напр., `["WBC", "White Count"]`).
 - **`reference_range_min`** (Float, Optional): Стандартная нижняя клиническая граница. Только для биомаркеров QUANTITY — биомаркеры STATE вместо этого используют `allowed_states` с флагами `is_normal`.
 - **`reference_range_max`** (Float, Optional): Стандартная верхняя клиническая граница. Только для биомаркеров QUANTITY.
 - **`info`** (String, Optional): Текст в формате Markdown, объясняющий пациенту клиническое значение биомаркера.
-- **`value_type`** (String, Optional): Дискриминатор — `quantity` (по умолчанию, числовое) или `state` (категориальное, из контролируемого словаря). Биомаркеры STATE не имеют `preferred_unit_symbol` / `reference_range_min` / `reference_range_max`; вместо этого они объявляют `allowed_states`. См. [STATE_BIOMARKERS.md](../../docs/STATE_BIOMARKERS.md).
+- **`value_type`** (String, Optional): Дискриминатор — `quantity` (по умолчанию, числовое) или `state` (категориальное, из контролируемого словаря). Биомаркеры STATE не имеют `preferred_unit_symbol` / `reference_range_min` / `reference_range_max`; вместо этого они объявляют `allowed_states`. См. [STATE_BIOMARKERS.md](../../../docs/dev/state-biomarkers.md).
 - **`supports_multi_state`** (Boolean, Optional, default false): Только для биомаркеров STATE. Если true, биомаркер принимает `Observation.component[]` (один `valueCodeableConcept` на подконтекст, напр., один микроорганизм на строку в панели микробиологии) вместо единственного верхнеуровневого значения.
 - **`allowed_states`** (Array of Objects, Optional): Только для биомаркеров STATE. Каждая запись имеет вид `{state_slug: <biomarker_states.slug>, is_normal: <bool>, sort_order: <int>}`. Обязательна непустая для биомаркеров STATE. Слаги разрешаются в универсальный каталог `biomarker_states` при импорте; неизвестный слаг приводит к ошибке импорта.
 

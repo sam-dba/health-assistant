@@ -1,14 +1,24 @@
-> Русский перевод; оригинал: [EXTRACTION_PIPELINE.md](../../docs/EXTRACTION_PIPELINE.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/extraction-pipeline.md`](../../../docs/dev/extraction-pipeline.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален с оговорками (оригинал частично обновлён)** (сходство текста оригинала с редакцией базы `a71223f4`: **96,4%**).
+
+### Сверка с английским оригиналом 0.18.2
+
+Тело перевода соответствует прежней редакции; ниже перечислены изменения разделов оригинала в 0.18.2.
+
+- Прежний путь оригинала: `docs/EXTRACTION_PIPELINE.md` → текущий путь: `docs/dev/extraction-pipeline.md`.
+- Совпадение текста оригинала с версией на момент перевода (`a71223f4`): **96,4%**.
+- Для точного содержания этих разделов используйте английский оригинал: [`docs/dev/extraction-pipeline.md`](../../../docs/dev/extraction-pipeline.md).
 
 # Конвейер извлечения данных из документов
 
 Как документ, загруженный в осмотр, превращается в FHIR-ресурсы Observation: стадия OCR, двухпроходное NLP-извлечение, правила референсных диапазонов и единиц, что происходит, когда биомаркер отсутствует в каталоге, и что система делает в каждой точке отказа.
 
-Область: путь **документ → осмотр** (загруженные PDF, фотографии, DICOM). Путь интеграции/носимых устройств (FHIR-ресурсы Observation, поступающие от провайдера синхронизации) разделяет контракт записи `Observation`, но не этот конвейер — см. [INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md).
+Область: путь **документ → осмотр** (загруженные PDF, фотографии, DICOM). Путь интеграции/носимых устройств (FHIR-ресурсы Observation, поступающие от провайдера синхронизации) разделяет контракт записи `Observation`, но не этот конвейер — см. [INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md).
 
 - **API:** `POST /api/v1/documents/{id}/extract`,
   `POST /api/v1/examinations/{id}/extract`, `GET /api/v1/examinations/{id}/logs`
-- **UI оператора:** `/task-monitor` ([TASK_DEBUGGING_GUIDE.md](../../docs/TASK_DEBUGGING_GUIDE.md))
+- **UI оператора:** `/task-monitor` ([TASK_DEBUGGING_GUIDE.md](../../../docs/dev/task-debugging-guide.md))
 - **Код:** `backend/app/workers/ai_tasks.py`, `backend/app/ai/pipeline/`,
   `backend/app/ai/processors/`
 
@@ -479,7 +489,7 @@ stateDiagram-v2
 | 10-минутный бейдж «stalled» | Только визуальный индикатор, в Task Manager |
 
 Документ, зависший в `processing`, никогда не очищается ни одним из перечисленных механизмов и удерживает каскадный шлюз осмотра в состоянии ожидания. См.
-[TASK_DEBUGGING_GUIDE.md](../../docs/TASK_DEBUGGING_GUIDE.md) для процесса триажа.
+[TASK_DEBUGGING_GUIDE.md](../../../docs/dev/task-debugging-guide.md) для процесса триажа.
 
 ---
 
@@ -506,8 +516,8 @@ stateDiagram-v2
 
 ## См. также
 
-- [AI_SYSTEM.md](../../docs/AI_SYSTEM.md) — разрешение провайдера/модели, реестр задач, аудит вызовов
-- [ONTOLOGY_CATALOG.md](../../docs/ONTOLOGY_CATALOG.md) — схема каталога и контракт записи
-- [STATE_BIOMARKERS.md](../../docs/STATE_BIOMARKERS.md) — категориальные результаты и их контракт
-- [TASK_DEBUGGING_GUIDE.md](../../docs/TASK_DEBUGGING_GUIDE.md) — диагностика зависших задач OCR/NLP
-- [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) — место данного конвейера в системе
+- [AI_SYSTEM.md](../../../docs/user/ai-system.md) — разрешение провайдера/модели, реестр задач, аудит вызовов
+- [ONTOLOGY_CATALOG.md](../../../docs/dev/ontology-catalog.md) — схема каталога и контракт записи
+- [STATE_BIOMARKERS.md](../../../docs/dev/state-biomarkers.md) — категориальные результаты и их контракт
+- [TASK_DEBUGGING_GUIDE.md](../../../docs/dev/task-debugging-guide.md) — диагностика зависших задач OCR/NLP
+- [ARCHITECTURE.md](../../../docs/dev/architecture.md) — место данного конвейера в системе

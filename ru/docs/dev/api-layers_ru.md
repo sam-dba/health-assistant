@@ -1,4 +1,6 @@
-> Русский перевод; оригинал: [API_LAYERS.md](../../docs/API_LAYERS.md). Неофициальный перевод для локального использования.
+> **Неофициальный русский перевод** — ветка `docs/ru` (соответствует коду ветки `feat/ru-locale-upstream-0.18.2`, upstream **0.18.2**).
+> Оригинал: [`docs/dev/api-layers.md`](../../../docs/dev/api-layers.md) · Полный реестр ревизии: [Ревизия русских документов](../../DOCUMENTATION_AUDIT_RU.md).
+> Статус сверки с оригиналом 0.18.2: **актуален по содержанию** (сходство текста оригинала с редакцией базы `a71223f4`: **98,1%**).
 
 # Слои доступа к API
 
@@ -47,12 +49,12 @@ Health Assistant предоставляет три различных API-пов
 - **Внешняя клиническая система, EHR, лаборатория или импортёр HL7?** → Слой 2. Используйте
   FHIR R4 фасад (`/api/v1/fhir/R4/*`) с OAuth2 client-credentials
   токеном, несущим SMART-on-FHIR scopes. См.
-  [FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md) и раздел
+  [FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md) и раздел
   [Authentication & scopes](#authentication--scopes) ниже.
 - **Подключение носимых устройств, push-сервиса или платформы с собственной
   моделью OAuth или polling?** → Слой 3. Напишите модуль интеграции в
   `backend/app/extensions/builtin/` с использованием SDK. См.
-  [INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md).
+  [INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md).
 - **Партнёр без FHIR и без специфичной для провайдера модели синхронизации?** → На сегодня
   используйте Слой 2 (фасад — единственный публичный REST-интерфейс). Отдельный
   не-FHIR REST-поднабор существует только если/когда конкретный партнёр
@@ -100,7 +102,7 @@ session JWT (HS256). Каждый запрос отправляет `Authorizati
 **1 час**; refresh-токены — отдельные, типизированные, ротируются при
 использовании и повторно валидируют строку пользователя из БД).
 Ограничение по тенанту и пациенту применяется на каждом
-эндпоинте — см. [TENANCY_AND_USER_MANAGEMENT.md](../../docs/TENANCY_AND_USER_MANAGEMENT.md).
+эндпоинте — см. [TENANCY_AND_USER_MANAGEMENT.md](../../../docs/dev/tenancy-and-user-management.md).
 
 Session-токены отклоняются на FHIR фасаде (Слой 2 — только для внешних) и
 являются единственным типом, принимаемым на доменном REST API.
@@ -119,7 +121,7 @@ OAuth2-клиент, привязанный к одному тенанту, с �
 
 Полное **пошаговое руководство** — регистрация клиента, синтаксис и примеры
 SMART-областей, поля токена и матрица контроля областей — приведено в
-[FHIR_R4_FACADE.md](../../docs/FHIR_R4_FACADE.md).
+[FHIR_R4_FACADE.md](../../../docs/dev/fhir-r4-facade.md).
 
 > Пользовательский поток авторизации OAuth2 (`grant_type=authorization_code`,
 > PKCE, контекст `launch`) запланирован на будущее; на данный момент фасад
@@ -130,7 +132,7 @@ SMART-областей, поля токена и матрица контроля
 Каждая интеграция хранит собственные учётные данные (шифрованные при хранении)
 и управляет собственной моделью аутентификации — OAuth2-токен для носимых
 устройств, API-ключ для лаборатории или вебхук с HMAC-общим секретом. См.
-[INTEGRATIONS_FRAMEWORK.md](../../docs/INTEGRATIONS_FRAMEWORK.md).
+[INTEGRATIONS_FRAMEWORK.md](../../../docs/dev/integrations-framework.md).
 
 ## Версионирование и стабильность
 
@@ -142,10 +144,10 @@ SMART-областей, поля токена и матрица контроля
 
 ## См. также
 
-- [REST API Reference](../../docs/API.md) — справочник доменных эндпоинтов слоя 1
+- [REST API Reference](../../../docs/dev/api.md) — справочник доменных эндпоинтов слоя 1
   (frontend / mobile).
-- [FHIR R4 Facade](../../docs/FHIR_R4_FACADE.md) — публичная поверхность взаимодействия
+- [FHIR R4 Facade](../../../docs/dev/fhir-r4-facade.md) — публичная поверхность взаимодействия
   слоя 2, SMART-области и CapabilityStatement.
-- [Integrations Framework](../../docs/INTEGRATIONS_FRAMEWORK.md) · [integration SDK](../../docs/dev/sdk/overview.md) — создание модуля интеграции.
-- [Users, Tenants & Roles](../../docs/TENANCY_AND_USER_MANAGEMENT.md) — модель тенанта и
+- [Integrations Framework](../../../docs/dev/integrations-framework.md) · [integration SDK](../../../docs/dev/sdk/overview.md) — создание модуля интеграции.
+- [Users, Tenants & Roles](../../../docs/dev/tenancy-and-user-management.md) — модель тенанта и
   ролей, лежащая в основе всех трёх слоёв.
