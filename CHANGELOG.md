@@ -28,10 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Russian (ru) interface language.** The UI now ships a complete Russian
-  dictionary (CLDR-complete `one`/`few`/`many`/`other` plurals synced with the current catalogue),
-  registered across the locale registry, the settings `localization.language`
-  enum, the date-fns locale map and the family translation gate (which gained
-  Russian plural support in its CLDR tables).
+  dictionary (CLDR `one`/`few`/`many`/`other` plurals synced with the current
+  catalogue), registered across the locale registry, the settings
+  `localization.language` enum, the date-fns locale map and the family
+  translation gate. Previously hardcoded strings in integration, setup,
+  biomarker and organization screens now use `t()` keys translated across all
+  seven locales.
+
+### Fixed
+
+- **Russian terminology and Windows i18n test portability.** Unified Russian
+  terms for access keys, slugs, MRN, push notifications and care pathways,
+  and made i18n gate checks use POSIX relative paths and byte-exact UTF-8
+  comparison so they pass on Windows as well as Linux.
 
 ### Changed
 
@@ -1511,7 +1520,6 @@ not a re-description. Notable operator-facing changes across the line:
 - **Re-extraction no longer destroys manual corrections.** Observations and medications attached to an examination now carry an `origin` marker; the extraction pipeline replaces only model-origin (`ai`) rows and keeps `manual`, `verified` and `rejected` rows, so a user's correction survives a re-run and a rejected suggestion is not offered again.
 - **Bridge-supplied examination records survive re-extraction.** Records pushed by the Android bridge are stamped as client data (`manual`), not AI output, so re-running extraction on the same examination no longer deletes them. Direct medication creates are stamped `manual` for the same reason.
 - **AI extraction catalogs are tenant-scoped.** The prompt catalog and the persistence slug/name maps now read only the current tenant's catalog plus global rows, so another tenant's biomarker or medication names can never leak into the prompt or win the bind on write. The auto-catalog slug de-dupe is tenant-scoped too, so a foreign tenant's slug no longer suppresses a new definition for the current tenant.
-- **Russian (ru) UI copy review and Windows i18n gates.** Unified Russian terminology for access keys, slugs, MRN, push notifications and care pathways, fixed phone placeholder and plural agreement, moved remaining hardcoded strings in integration/setup/biomarker/organization screens into existing or new `t()` keys translated across all seven locales, and fixed Windows path-separator, console encoding and CRLF comparisons in the i18n gates.
 
 ## [v0.14.0-rc.2] - 2026-12-06
 
