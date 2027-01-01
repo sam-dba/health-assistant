@@ -804,7 +804,10 @@
     "no_historical_data": "No historical data available",
     "no_information": "No information available.",
     "telemetry_iot_hint": "High-frequency telemetry data from IoT devices",
-    "fhir_standard_hint": "Standard clinical FHIR data"
+    "fhir_standard_hint": "Standard clinical FHIR data",
+    "not_found_title": "Biomarker Not Found",
+    "not_found_desc": "The metric you are looking for does not exist in our clinical catalog.",
+    "back_to_metrics": "Back to Metrics"
   },
   "biomarker_catalog": {
     "title": "Biomarker Catalog",
@@ -1616,7 +1619,8 @@
     "clinical_visits": "Clinical Visits at this Facility",
     "failed_save": "Could not create the organization.",
     "no_visits": "No visits recorded",
-    "no_departments": "No departments or units have been defined for this facility."
+    "no_departments": "No departments or units have been defined for this facility.",
+    "no_visits_desc": "No clinical examinations have been recorded at this facility yet."
   },
   "admin": {
     "user_management": "People & Access",
@@ -1839,7 +1843,8 @@
     "tenant_expires_days": "Expires (days)",
     "tenant_no_audit": "No audit entries",
     "tenant_filter_action_placeholder": "Filter by action (e.g. tenant.update)",
-    "oauth_secret_once": "The client_secret is shown only once after creation. Store it securely — you will need it to call POST /api/v1/oauth/token."
+    "oauth_secret_once": "The client_secret is shown only once after creation. Store it securely — you will need it to call POST /api/v1/oauth/token.",
+    "oauth_bound_patient_label": "Bound patient:"
   },
   "access": {
     "accept": "Accept",
@@ -2384,7 +2389,14 @@
     "cost_save_failed": "Could not save the price override.",
     "cost_delete_failed": "Could not delete the price override.",
     "cost_intro": "Cost is recorded at call time from the price in effect then. A call without a known price stays unpriced — it is never shown as $0.",
-    "cost_select_tenant": "Select a tenant context to view AI cost data."
+    "cost_select_tenant": "Select a tenant context to view AI cost data.",
+    "agent_loop_title": "Reasoning Loop Configuration",
+    "agent_loop_desc": "The maximum iterations setting controls how many sequential steps the AI can take when reasoning about a complex request. Higher values allow for deeper analysis but may increase latency and API costs.",
+    "agent_max_iterations_label": "Max Reasoning Iterations",
+    "agent_loop_hint": "Recommended: 15-25 for complex medical reasoning.",
+    "agent_updated": "AI Agent settings updated successfully",
+    "agent_update_failed": "Failed to update AI Agent settings",
+    "agent_save": "Save Settings"
   },
   "account": {
     "title": "My Account",
@@ -2989,7 +3001,11 @@
     "derived_hint": "This step is checked automatically.",
     "manual_complete": "Mark as complete",
     "manual_undo": "Mark as not done",
-    "manually_completed_hint": "Marked manually as complete"
+    "manually_completed_hint": "Marked manually as complete",
+    "completion_percent": "{{percent}}% complete",
+    "required_steps_label": "required steps",
+    "derived_complete": "This step is complete.",
+    "derived_auto_hint": "This step is checked automatically — no action needed here."
   },
   "patient_form": {
     "steps": {
@@ -3091,7 +3107,8 @@
       "cancel": "Cancel",
       "secretSet": "set — leave empty to keep",
       "secretNotSet": "not set",
-      "invalidJson": "Fix invalid JSON before saving."
+      "invalidJson": "Fix invalid JSON before saving.",
+      "addRow": "Add row"
     },
     "result": {
       "title": "Result",
@@ -3165,7 +3182,10 @@
     "bridge_copy_code": "Copy connection code",
     "config_select_record_type": "Select at least one record type.",
     "picker_no_matches": "No matches found. Try a different name or MRN.",
-    "picker_search_placeholder": "Search by name (e.g. Smith) or clear to auto-match by MRN"
+    "picker_search_placeholder": "Search by name (e.g. Smith) or clear to auto-match by MRN",
+    "bridge_connect_desc": "Scan this with the Health Assistant Android app, or copy the connection code into it.",
+    "currently_linked_label": "Currently linked:",
+    "patient_picker_footer_hint": "Selecting a patient links it to this integration’s sync target."
   },
   "not_found": {
     "title": "Page not found",
@@ -3579,7 +3599,11 @@
     "cloud_detail_published": "Detail published",
     "cloud_bind": "Bind a calendar",
     "cloud_reconnect": "Reconnect account",
-    "cloud_none_bound": "No cloud calendar is bound yet."
+    "cloud_none_bound": "No cloud calendar is bound yet.",
+    "cloud_direction_label": "Direction",
+    "cloud_direction_push": "Health → calendar (push)",
+    "cloud_direction_pull": "Calendar → health (pull)",
+    "cloud_consent_full_warning": "I understand the real title, notes and location will be sent to this calendar provider."
   },
   "export_import": {
     "title": "Export & Import (Backup)",

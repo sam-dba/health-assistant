@@ -866,7 +866,8 @@
       "cancel": "取消",
       "secretSet": "已设置，留空则保持不变",
       "secretNotSet": "未设置",
-      "invalidJson": "请先修正无效的 JSON，再保存。"
+      "invalidJson": "请先修正无效的 JSON，再保存。",
+      "addRow": "添加行"
     },
     "result": {
       "title": "结果",
@@ -938,7 +939,10 @@
     "direction_none": "仅手动",
     "no_errors": "没有错误",
     "errors_count": "{{count}} 个错误",
-    "toast_preference_failed": "更新偏好设置失败"
+    "toast_preference_failed": "更新偏好设置失败",
+    "bridge_connect_desc": "使用 Health Assistant Android 应用扫描此二维码，或将连接代码复制到应用中。",
+    "currently_linked_label": "当前关联：",
+    "patient_picker_footer_hint": "选择患者后，会将该患者关联到此集成的同步目标。"
   },
   "sponsor": {
     "title": "助力 Health Assistant 持续发展"
@@ -1515,7 +1519,10 @@
     "no_historical_data": "暂无历史数据",
     "no_information": "暂无可用信息。",
     "telemetry_iot_hint": "来自物联网设备的高频遥测数据",
-    "fhir_standard_hint": "标准临床 FHIR 数据"
+    "fhir_standard_hint": "标准临床 FHIR 数据",
+    "not_found_title": "未找到生物标志物",
+    "not_found_desc": "您查找的指标不存在于我们的临床目录中。",
+    "back_to_metrics": "返回生物标志物列表"
   },
   "biomarker_catalog": {
     "allowed_state_remove": "移除",
@@ -1883,7 +1890,8 @@
     "diagnostic_center": "诊断中心",
     "insurance": "保险公司",
     "other": "其他机构",
-    "email": "电子邮箱"
+    "email": "电子邮箱",
+    "no_visits_desc": "该机构尚未记录任何临床检查。"
   },
   "admin": {
     "user_management": "人员与访问权限",
@@ -2106,7 +2114,8 @@
     "tenant_expires_days": "有效期（天）",
     "tenant_no_audit": "没有审计记录",
     "tenant_filter_action_placeholder": "按操作筛选（例如 tenant.update）",
-    "oauth_secret_once": "client_secret 仅在创建后显示一次。请妥善保存，以便调用 POST /api/v1/oauth/token。"
+    "oauth_secret_once": "client_secret 仅在创建后显示一次。请妥善保存，以便调用 POST /api/v1/oauth/token。",
+    "oauth_bound_patient_label": "关联的患者："
   },
   "access": {
     "accept": "接受",
@@ -2651,7 +2660,14 @@
     "cost_save_failed": "无法保存自定义价格。",
     "cost_delete_failed": "无法删除自定义价格。",
     "cost_intro": "费用按调用发生时生效的价格记录。价格未知的调用不会计价，也不会显示为 0 美元。",
-    "cost_select_tenant": "请选择租户上下文以查看 AI 费用数据。"
+    "cost_select_tenant": "请选择租户上下文以查看 AI 费用数据。",
+    "agent_loop_title": "推理循环设置",
+    "agent_loop_desc": "最大迭代次数设置控制 AI 在处理复杂请求时可以连续执行的步骤数。数值越高，分析越深入，但可能增加延迟和 API 费用。",
+    "agent_max_iterations_label": "最大推理迭代次数",
+    "agent_loop_hint": "建议：复杂医学推理使用 15-25。",
+    "agent_updated": "AI 代理设置已成功更新",
+    "agent_update_failed": "无法更新 AI 代理设置",
+    "agent_save": "保存设置"
   },
   "account": {
     "title": "我的账户",
@@ -3256,7 +3272,11 @@
     "manually_completed_hint": "已手动标记为完成",
     "exit_wizard": "退出向导",
     "open_full_wizard": "打开完整向导",
-    "derived_hint": "此步骤会自动勾选。"
+    "derived_hint": "此步骤会自动勾选。",
+    "completion_percent": "已完成 {{percent}}%",
+    "required_steps_label": "必需步骤",
+    "derived_complete": "此步骤已完成。",
+    "derived_auto_hint": "此步骤会自动检查，无需在此处执行任何操作。"
   },
   "patient_form": {
     "steps": {
@@ -3683,7 +3703,11 @@
     "cloud_detail_published": "已发布详细信息",
     "cloud_bind": "绑定日历",
     "cloud_reconnect": "重新连接账户",
-    "cloud_none_bound": "尚未绑定云端日历。"
+    "cloud_none_bound": "尚未绑定云端日历。",
+    "cloud_direction_label": "方向",
+    "cloud_direction_push": "Health → 日历（推送）",
+    "cloud_direction_pull": "日历 → Health（拉取）",
+    "cloud_consent_full_warning": "我理解真实的标题、备注和地点将被发送给此日历服务提供商。"
   },
   "task_monitor": {
     "title": "任务监控",

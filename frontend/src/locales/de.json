@@ -878,7 +878,8 @@
       "cancel": "Abbrechen",
       "secretSet": "gesetzt — leer lassen, um den Wert beizubehalten",
       "secretNotSet": "nicht gesetzt",
-      "invalidJson": "Korrigiere ungültiges JSON, bevor du speicherst."
+      "invalidJson": "Korrigiere ungültiges JSON, bevor du speicherst.",
+      "addRow": "Zeile hinzufügen"
     },
     "result": {
       "title": "Ergebnis",
@@ -950,7 +951,10 @@
     "edit_configuration": "Konfiguration bearbeiten",
     "no_configuration": "Keine spezifische Konfiguration.",
     "danger_zone": "Gefahrenzone",
-    "remove_warning": "Wenn Sie diese Integration entfernen, werden keine weiteren Daten mehr synchronisiert. Bereits vorhandene Daten bleiben in Ihren Datensätzen erhalten."
+    "remove_warning": "Wenn Sie diese Integration entfernen, werden keine weiteren Daten mehr synchronisiert. Bereits vorhandene Daten bleiben in Ihren Datensätzen erhalten.",
+    "bridge_connect_desc": "Scannen Sie diesen Code mit der Health Assistant Android-App oder kopieren Sie den Verbindungscode in die App.",
+    "currently_linked_label": "Derzeit verknüpft:",
+    "patient_picker_footer_hint": "Die Auswahl eines Patienten verknüpft ihn mit dem Synchronisationsziel dieser Integration."
   },
   "nav": {
     "close_sidebar": "Seitenleiste schließen",
@@ -1527,7 +1531,10 @@
     "value_type_hint": "Menge = numerische Messwerte (Glukose, Herzfrequenz). Status = kategorische Ergebnisse aus einem festgelegten Vokabular (Positiv/Negativ/Nachgewiesen/...).",
     "no_information": "Keine Informationen verfügbar.",
     "telemetry_iot_hint": "Hochfrequente Telemetriedaten von IoT-Geräten",
-    "fhir_standard_hint": "Klinische FHIR-Standarddaten"
+    "fhir_standard_hint": "Klinische FHIR-Standarddaten",
+    "not_found_title": "Biomarker nicht gefunden",
+    "not_found_desc": "Der gesuchte Messwert ist nicht in unserem klinischen Katalog vorhanden.",
+    "back_to_metrics": "Zurück zu den Biomarkern"
   },
   "biomarker_catalog": {
     "age_max": "Höchstalter (Jahre)",
@@ -1895,7 +1902,8 @@
     "state": "Bundesland / Kanton",
     "save_organization": "Einrichtungsprofil speichern",
     "update_organization": "Profil aktualisieren",
-    "doctors_in_facility": "Medizinisches Personal"
+    "doctors_in_facility": "Medizinisches Personal",
+    "no_visits_desc": "In dieser Einrichtung wurden noch keine klinischen Untersuchungen aufgezeichnet."
   },
   "admin": {
     "user_management": "Personen & Zugriffsrechte",
@@ -2118,7 +2126,8 @@
     "tenant_expires_days": "Läuft ab (Tage)",
     "tenant_no_audit": "Keine Audit-Einträge",
     "tenant_filter_action_placeholder": "Nach Aktion filtern (z. B. tenant.update)",
-    "oauth_secret_once": "Das client_secret wird nach der Erstellung nur einmal angezeigt. Bewahren Sie es sicher auf – Sie benötigen es für den Aufruf von POST /api/v1/oauth/token."
+    "oauth_secret_once": "Das client_secret wird nach der Erstellung nur einmal angezeigt. Bewahren Sie es sicher auf – Sie benötigen es für den Aufruf von POST /api/v1/oauth/token.",
+    "oauth_bound_patient_label": "Zugeordneter Patient:"
   },
   "access": {
     "accept": "Akzeptieren",
@@ -2663,7 +2672,14 @@
     "cost_save_failed": "Die Preisüberschreibung konnte nicht gespeichert werden.",
     "cost_delete_failed": "Die Preisüberschreibung konnte nicht gelöscht werden.",
     "cost_intro": "Die Kosten werden zum Zeitpunkt des Aufrufs anhand des dann geltenden Preises erfasst. Für Aufrufe ohne bekannten Preis werden keine Kosten angesetzt – sie werden niemals mit 0 $ angezeigt.",
-    "cost_select_tenant": "Wählen Sie einen Mandantenkontext aus, um KI-Kostendaten anzuzeigen."
+    "cost_select_tenant": "Wählen Sie einen Mandantenkontext aus, um KI-Kostendaten anzuzeigen.",
+    "agent_loop_title": "Einstellungen der Reasoning-Schleife",
+    "agent_loop_desc": "Die Einstellung für maximale Iterationen legt fest, wie viele aufeinanderfolgende Schritte die KI bei der Analyse einer komplexen Anfrage unternimmt. Höhere Werte ermöglichen eine tiefere Analyse, können aber Latenz und API-Kosten erhöhen.",
+    "agent_max_iterations_label": "Maximale Iterationen der Analyse",
+    "agent_loop_hint": "Empfohlen: 15–25 für komplexe medizinische Analysen.",
+    "agent_updated": "KI-Agent-Einstellungen erfolgreich aktualisiert",
+    "agent_update_failed": "KI-Agent-Einstellungen konnten nicht aktualisiert werden",
+    "agent_save": "Einstellungen speichern"
   },
   "account": {
     "mrn": "MRN",
@@ -3268,7 +3284,11 @@
     "derived_hint": "Dieser Schritt wird automatisch überprüft.",
     "manual_complete": "Als erledigt markieren",
     "manual_undo": "Als nicht erledigt markieren",
-    "manually_completed_hint": "Manuell als erledigt markiert"
+    "manually_completed_hint": "Manuell als erledigt markiert",
+    "completion_percent": "{{percent}} % abgeschlossen",
+    "required_steps_label": "erforderliche Schritte",
+    "derived_complete": "Dieser Schritt ist abgeschlossen.",
+    "derived_auto_hint": "Dieser Schritt wird automatisch geprüft — hier ist keine Aktion erforderlich."
   },
   "patient_form": {
     "steps": {
@@ -3695,7 +3715,11 @@
     "cloud_detail_published": "Details veröffentlicht",
     "cloud_bind": "Kalender verknüpfen",
     "cloud_reconnect": "Konto erneut verbinden",
-    "cloud_none_bound": "Es ist noch kein Cloud-Kalender verknüpft."
+    "cloud_none_bound": "Es ist noch kein Cloud-Kalender verknüpft.",
+    "cloud_direction_label": "Richtung",
+    "cloud_direction_push": "Health → Kalender (Push)",
+    "cloud_direction_pull": "Kalender → Health (Abruf)",
+    "cloud_consent_full_warning": "Ich verstehe, dass der tatsächliche Titel, Notizen und der Ort an diesen Kalenderanbieter gesendet werden."
   },
   "task_monitor": {
     "title": "Aufgabenüberwachung",

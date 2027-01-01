@@ -264,7 +264,7 @@ const OAuthClients: React.FC = () => {
                     </div>
                     {c.bound_patient_id && (
                       <p className="mt-2 text-xs text-gray-500 dark:text-dark-muted">
-                        Bound patient: <code>{c.bound_patient_id}</code>
+                        {t('admin.oauth_bound_patient_label')} <code>{c.bound_patient_id}</code>
                       </p>
                     )}
                   </div>

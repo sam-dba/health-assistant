@@ -3,9 +3,10 @@
 - Register: polite «вы» (lowercase) for user-facing text; no «Вы» unless the
   English source is a formal letter.
 - Medical UI terminology: examination → «осмотр»; biomarker → «биомаркер»;
-  health journey → «health journey» (keep English term); medication →
+  health journey → «маршрут здоровья» (не оставлять английское «health journey»); medication →
   «лекарство/препарат» (catalog contexts → «препарат»); reminder →
-  «напоминание»; alert → «оповещение»; allergy → «аллергия»; vaccine →
+  «напоминание»; passkey → «ключ доступа»; slug → «символьный код»; push
+  notifications → «push-уведомления» (в едином стиле через дефис); alert → «оповещение»; allergy → «аллергия»; vaccine →
   «вакцина»; catalog → «каталог»; dashboard → «дашборд»; settings →
   «настройки»; upload → «загрузить»; review card → «карточка проверки».
 - Keep untranslated: product names (Health Assistant, Neuronection), standard

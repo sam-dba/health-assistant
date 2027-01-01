@@ -70,7 +70,8 @@
       "cancel": "Annuler",
       "secretSet": "défini — laissez vide pour le conserver",
       "secretNotSet": "non défini",
-      "invalidJson": "Corrigez le JSON invalide avant d’enregistrer."
+      "invalidJson": "Corrigez le JSON invalide avant d’enregistrer.",
+      "addRow": "Ajouter une ligne"
     },
     "sync_success": "Réussite",
     "sync_failed": "Échec",
@@ -143,7 +144,10 @@
     "config_select_record_type": "Sélectionnez au moins un type de dossier.",
     "picker_no_matches": "Aucun résultat. Essayez un autre nom ou numéro de dossier médical.",
     "picker_search_placeholder": "Rechercher par nom (p. ex. Smith) ou laisser vide pour une correspondance automatique par numéro de dossier médical",
-    "errors_count_many": "{{count}} erreurs"
+    "errors_count_many": "{{count}} erreurs",
+    "bridge_connect_desc": "Scannez ce code avec l’application Health Assistant pour Android ou copiez-y le code de connexion.",
+    "currently_linked_label": "Liaison actuelle :",
+    "patient_picker_footer_hint": "Sélectionner un patient le lie à la cible de synchronisation de cette intégration."
   },
   "common": {
     "about": "À propos",
@@ -1539,7 +1543,10 @@
     "no_historical_data": "Aucune donnée historique disponible",
     "no_information": "Aucune information disponible.",
     "telemetry_iot_hint": "Données de télémétrie haute fréquence provenant d’appareils IoT",
-    "fhir_standard_hint": "Données cliniques FHIR standard"
+    "fhir_standard_hint": "Données cliniques FHIR standard",
+    "not_found_title": "Biomarqueur introuvable",
+    "not_found_desc": "La métrique recherchée n’existe pas dans notre catalogue clinique.",
+    "back_to_metrics": "Retour aux biomarqueurs"
   },
   "biomarker_catalog": {
     "age_max": "Âge max. (ans)",
@@ -1907,7 +1914,8 @@
     "clinical_visits": "Consultations dans cet établissement",
     "failed_save": "Impossible de créer l’organisation.",
     "no_visits": "Aucune consultation enregistrée",
-    "no_departments": "Aucun service ni unité n’a été défini pour cet établissement."
+    "no_departments": "Aucun service ni unité n’a été défini pour cet établissement.",
+    "no_visits_desc": "Aucune consultation clinique n’a encore été enregistrée dans cet établissement."
   },
   "admin": {
     "user_management": "Personnes et accès",
@@ -2130,7 +2138,8 @@
     "tenant_expires_days": "Expire (jours)",
     "tenant_no_audit": "Aucune entrée d’audit",
     "tenant_filter_action_placeholder": "Filtrer par action (ex. : tenant.update)",
-    "oauth_secret_once": "Le client_secret ne s’affiche qu’une seule fois, après sa création. Conservez-le en lieu sûr : vous en aurez besoin pour appeler POST /api/v1/oauth/token."
+    "oauth_secret_once": "Le client_secret ne s’affiche qu’une seule fois, après sa création. Conservez-le en lieu sûr : vous en aurez besoin pour appeler POST /api/v1/oauth/token.",
+    "oauth_bound_patient_label": "Patient associé :"
   },
   "access": {
     "accept": "Accepter",
@@ -2675,7 +2684,14 @@
     "cost_save_failed": "Impossible d’enregistrer la substitution de tarif.",
     "cost_delete_failed": "Impossible de supprimer la substitution de tarif.",
     "cost_intro": "Le coût est enregistré au moment de chaque appel, selon le tarif alors en vigueur. Si aucun tarif n’est connu, l’appel reste sans prix — il n’est jamais affiché à 0 $.",
-    "cost_select_tenant": "Sélectionnez un contexte de locataire pour afficher les données de coût de l’IA."
+    "cost_select_tenant": "Sélectionnez un contexte de locataire pour afficher les données de coût de l’IA.",
+    "agent_loop_title": "Configuration de la boucle de raisonnement",
+    "agent_loop_desc": "Le paramètre d’itérations maximales détermine le nombre d’étapes successives que l’IA peut effectuer lors de l’analyse d’une requête complexe. Des valeurs plus élevées permettent une analyse plus approfondie, mais peuvent augmenter la latence et les coûts d’API.",
+    "agent_max_iterations_label": "Itérations maximales de raisonnement",
+    "agent_loop_hint": "Recommandé : 15-25 pour un raisonnement médical complexe.",
+    "agent_updated": "Les paramètres de l’agent IA ont été mis à jour avec succès",
+    "agent_update_failed": "Impossible de mettre à jour les paramètres de l’agent IA",
+    "agent_save": "Enregistrer les paramètres"
   },
   "account": {
     "title": "Mon compte",
@@ -3280,7 +3296,11 @@
     "derived_hint": "Cette étape est vérifiée automatiquement.",
     "manual_complete": "Marquer comme terminé",
     "manual_undo": "Marquer comme non terminé",
-    "manually_completed_hint": "Marqué manuellement comme terminé"
+    "manually_completed_hint": "Marqué manuellement comme terminé",
+    "completion_percent": "{{percent}} % terminé",
+    "required_steps_label": "étapes obligatoires",
+    "derived_complete": "Cette étape est terminée.",
+    "derived_auto_hint": "Cette étape est vérifiée automatiquement — aucune action n’est requise ici."
   },
   "patient_form": {
     "steps": {
@@ -3707,7 +3727,11 @@
     "cloud_detail_published": "Détails publiés",
     "cloud_bind": "Associer un calendrier",
     "cloud_reconnect": "Reconnecter le compte",
-    "cloud_none_bound": "Aucun calendrier cloud n’est encore associé."
+    "cloud_none_bound": "Aucun calendrier cloud n’est encore associé.",
+    "cloud_direction_label": "Sens",
+    "cloud_direction_push": "Health → calendrier (envoi)",
+    "cloud_direction_pull": "Calendrier → Health (réception)",
+    "cloud_consent_full_warning": "Je comprends que le titre réel, les notes et le lieu seront envoyés à ce fournisseur de calendrier."
   },
   "task_monitor": {
     "title": "Moniteur des tâches",

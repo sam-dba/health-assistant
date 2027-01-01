@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the repo's data-model workflow now runs in strict mode, matching the family
   `REPOS` table and failing the build on any new occurrence.
 
+### Fixed
+
+- **Russian (ru) UI copy review and Windows i18n gates.** Replaced leftover English strings and mixed labels (`health journey`, `passkey`, `Slug`, `Email`, `MRN`, `TTL`, push-notification variants), corrected Russian plural agreement and phone placeholder, and moved hardcoded English strings in integration, setup, agent settings, OAuth client, biomarker-not-found and organization screens into `t()` keys translated across all seven locales. Normalized Windows path separators in the date-format and literal-budget test guards, made translation scripts write UTF-8 output on cp1251 consoles, and made the coding-system contract test compare raw UTF-8 bytes instead of newline-translated text.
+
 ## [v0.14.0-rc.2] - 2026-12-06
 
 ### Changed

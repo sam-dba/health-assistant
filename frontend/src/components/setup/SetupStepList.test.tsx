@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SetupStepList, type SetupStepListView } from './SetupStepList';
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => (key === 'setup.optional' ? 'optional' : key) }),
+}));
+
 function makeStep(overrides: Partial<SetupStepListView> = {}): SetupStepListView {
   return {
     id: 's1',

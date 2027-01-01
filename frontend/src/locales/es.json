@@ -69,7 +69,8 @@
       "cancel": "Cancelar",
       "secretSet": "configurado — déjelo vacío para conservarlo",
       "secretNotSet": "sin configurar",
-      "invalidJson": "Corrija el JSON no válido antes de guardar."
+      "invalidJson": "Corrija el JSON no válido antes de guardar.",
+      "addRow": "Añadir fila"
     },
     "subtitle": "Gestione las fuentes de datos de salud conectadas.",
     "result": {
@@ -143,7 +144,10 @@
     "config_select_record_type": "Seleccione al menos un tipo de registro.",
     "picker_no_matches": "No se han encontrado coincidencias. Pruebe con otro nombre o número de historia clínica.",
     "picker_search_placeholder": "Busque por nombre (p. ej., Smith) o borre el campo para buscar automáticamente por número de historia clínica",
-    "errors_count_many": "{{count}} errores"
+    "errors_count_many": "{{count}} errores",
+    "bridge_connect_desc": "Escanéelo con la aplicación Health Assistant para Android o copie el código de conexión en ella.",
+    "currently_linked_label": "Vinculación actual:",
+    "patient_picker_footer_hint": "Seleccionar un paciente lo vincula con el destino de sincronización de esta integración."
   },
   "common": {
     "about": "Acerca de",
@@ -1539,7 +1543,10 @@
     "ref_range": "Ref.",
     "no_information": "No hay información disponible.",
     "telemetry_iot_hint": "Datos de telemetría de alta frecuencia de dispositivos IoT",
-    "fhir_standard_hint": "Datos clínicos estándar de FHIR"
+    "fhir_standard_hint": "Datos clínicos estándar de FHIR",
+    "not_found_title": "Biomarcador no encontrado",
+    "not_found_desc": "La métrica que busca no existe en nuestro catálogo clínico.",
+    "back_to_metrics": "Volver a biomarcadores"
   },
   "biomarker_catalog": {
     "age_max": "Edad máxima (años)",
@@ -1907,7 +1914,8 @@
     "clinical_visits": "Visitas clínicas en este centro",
     "failed_save": "No se pudo crear la organización.",
     "no_visits": "No hay visitas registradas",
-    "no_departments": "No se han definido departamentos ni unidades para este centro."
+    "no_departments": "No se han definido departamentos ni unidades para este centro.",
+    "no_visits_desc": "Todavía no se han registrado exploraciones clínicas en este centro."
   },
   "admin": {
     "user_management": "Personas y acceso",
@@ -2130,7 +2138,8 @@
     "tenant_expires_days": "Caduca (días)",
     "tenant_no_audit": "Sin entradas de auditoría",
     "tenant_filter_action_placeholder": "Filtrar por acción (p. ej., tenant.update)",
-    "oauth_secret_once": "El client_secret solo se muestra una vez, después de crearlo. Guárdelo en un lugar seguro; lo necesitará para llamar a POST /api/v1/oauth/token."
+    "oauth_secret_once": "El client_secret solo se muestra una vez, después de crearlo. Guárdelo en un lugar seguro; lo necesitará para llamar a POST /api/v1/oauth/token.",
+    "oauth_bound_patient_label": "Paciente vinculado:"
   },
   "access": {
     "accept": "Aceptar",
@@ -2675,7 +2684,14 @@
     "cost_save_failed": "No se pudo guardar el precio personalizado.",
     "cost_delete_failed": "No se pudo eliminar el precio personalizado.",
     "cost_intro": "El coste se registra en el momento de cada llamada, según el precio vigente entonces. Las llamadas sin un precio conocido quedan sin precio; nunca se muestran como 0 $.",
-    "cost_select_tenant": "Seleccione un contexto de tenant para consultar los costes de IA."
+    "cost_select_tenant": "Seleccione un contexto de tenant para consultar los costes de IA.",
+    "agent_loop_title": "Configuración del ciclo de razonamiento",
+    "agent_loop_desc": "La configuración de iteraciones máximas controla cuántos pasos secuenciales puede dar la IA al razonar sobre una solicitud compleja. Valores más altos permiten un análisis más profundo, pero pueden aumentar la latencia y el coste de la API.",
+    "agent_max_iterations_label": "Iteraciones máximas de razonamiento",
+    "agent_loop_hint": "Recomendado: 15-25 para razonamiento médico complejo.",
+    "agent_updated": "La configuración del agente de IA se actualizó correctamente",
+    "agent_update_failed": "No se pudo actualizar la configuración del agente de IA",
+    "agent_save": "Guardar configuración"
   },
   "account": {
     "title": "Mi cuenta",
@@ -3280,7 +3296,11 @@
         "done": "Listo",
         "open_hint": "Abra la página de configuración para configurar esto."
       }
-    }
+    },
+    "completion_percent": "{{percent}}% completado",
+    "required_steps_label": "pasos obligatorios",
+    "derived_complete": "Este paso está completado.",
+    "derived_auto_hint": "Este paso se comprueba automáticamente; no se requiere ninguna acción aquí."
   },
   "patient_form": {
     "steps": {
@@ -3707,7 +3727,11 @@
     "cloud_detail_published": "Detalles publicados",
     "cloud_bind": "Vincular un calendario",
     "cloud_reconnect": "Volver a conectar la cuenta",
-    "cloud_none_bound": "Todavía no hay ningún calendario en la nube vinculado."
+    "cloud_none_bound": "Todavía no hay ningún calendario en la nube vinculado.",
+    "cloud_direction_label": "Dirección",
+    "cloud_direction_push": "Health → calendario (envío)",
+    "cloud_direction_pull": "Calendario → Health (recepción)",
+    "cloud_consent_full_warning": "Entiendo que el título real, las notas y la ubicación se enviarán a este proveedor de calendario."
   },
   "task_monitor": {
     "title": "Monitor de tareas",
